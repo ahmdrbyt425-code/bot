@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Solana Trading Control</title>
+  <style>
+    body { background:#080b12; color:#e9eef8; }
+    .card { background:linear-gradient(145deg,#111827,#0c111d); border:1px solid #1f2937; }
+    .glow { box-shadow:0 0 25px rgba(34,197,94,.08); }
+    canvas { width:100%; height:230px; }
+    *{box-sizing:border-box} button,input,select{font:inherit} button{cursor:pointer}
+    .hidden{display:none!important}.min-h-screen{min-height:100vh}.flex{display:flex}.grid{display:grid}
+    .grid-cols-1{grid-template-columns:1fr}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}
+    .w-full{width:100%}.max-w-md{max-width:28rem}.max-w-\[1500px\]{max-width:1500px}.mx-auto{margin-left:auto;margin-right:auto}
+    .p-4{padding:1rem}.p-5{padding:1.25rem}.p-8{padding:2rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-4{padding-top:1rem;padding-bottom:1rem}
+    .mt-1{margin-top:.25rem}.mt-2{margin-top:.5rem}.mt-3{margin-top:.75rem}.mt-4{margin-top:1rem}.mb-2{margin-bottom:.5rem}.mb-3{margin-bottom:.75rem}.mb-4{margin-bottom:1rem}.mb-6{margin-bottom:1.5rem}
+    .gap-3{gap:.75rem}.gap-4{gap:1rem}.gap-5{gap:1.25rem}.space-y-3>*+*{margin-top:.75rem}.space-y-5>*+*{margin-top:1.25rem}
+    .rounded-lg{border-radius:.5rem}.rounded-xl{border-radius:.75rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}
+    .border{border-width:1px}.border-b{border-bottom:1px solid}.border-t{border-top:1px solid}.border-gray-700{border-color:#374151}.border-gray-800{border-color:#1f2937}.border-green-500\/50{border:1px solid rgba(34,197,94,.5)}.border-red-500{border:1px solid #ef4444}.border-yellow-500{border:1px solid #eab308}
+    .bg-\[\#080b12\]{background:#080b12}.bg-\[\#090d16\]{background:#090d16}.bg-green-500{background:#22c55e}.bg-blue-600{background:#2563eb}.bg-yellow-500\/20{background:rgba(234,179,8,.2)}.bg-red-500\/20{background:rgba(239,68,68,.2)}
+    .text-xs{font-size:.75rem}.text-sm{font-size:.875rem}.text-xl{font-size:1.25rem}.text-2xl{font-size:1.5rem}.text-3xl{font-size:1.875rem}.font-bold{font-weight:700}
+    .text-left{text-align:left}.text-gray-400{color:#9ca3af}.text-gray-500{color:#6b7280}.text-green-400{color:#4ade80}.text-red-400{color:#f87171}.text-yellow-300{color:#fde047}.text-black{color:#000}.hover\:text-white:hover{color:#fff}
+    .overflow-x-auto{overflow-x:auto}.w-full table{border-collapse:collapse}th,td{padding:.65rem}
+    @media(min-width:1024px){.lg\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(min-width:1280px){.xl\:col-span-8{grid-column:span 8/span 8}.xl\:col-span-4{grid-column:span 4/span 4}.xl\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr));}}
+    @media(max-width:1279px){main.grid{grid-template-columns:1fr}}
+    @media(min-width:640px){.sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  </style>
+</head>
+<body>
+  <div id="login" class="min-h-screen flex items-center justify-center p-4">
+    <form id="loginForm" class="card w-full max-w-md rounded-2xl p-8">
+      <div class="text-green-400 text-sm mb-2">SOLANA CONTROL CENTER</div>
+      <h1 class="text-3xl font-bold mb-6">Sign in</h1>
+      <input id="password" type="password" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-4 py-3 mb-4" placeholder="Admin password">
+      <button class="w-full rounded-lg bg-green-500 text-black font-bold py-3">Open dashboard</button>
+      <p id="loginError" class="text-red-400 mt-3"></p>
+    </form>
+  </div>
+
+  <div id="app" class="hidden min-h-screen">
+    <header class="border-b border-gray-800 px-5 py-4 flex items-center justify-between">
+      <div><span class="text-green-400 font-bold">SOL</span> <span class="text-gray-400">Trading Control</span></div>
+      <div class="flex items-center gap-3">
+        <span id="modeBadge" class="rounded-full px-3 py-1 text-xs bg-yellow-500/20 text-yellow-300">PAPER</span>
+        <button id="logout" class="text-gray-400 hover:text-white">Logout</button>
+      </div>
+    </header>
+
+    <main class="max-w-[1500px] mx-auto p-5 grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <section class="xl:col-span-8 space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">SOL / USDC</div><div id="solPrice" class="text-2xl font-bold mt-2">--</div><div id="solChange" class="text-sm mt-1"></div></div>
+          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Session trades</div><div id="sessionTrades" class="text-2xl font-bold mt-2">0 / 20</div></div>
+          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Paper balance</div><div id="paperBalance" class="text-2xl font-bold mt-2">$1,000</div></div>
+          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Status</div><div id="runningStatus" class="text-xl font-bold mt-2 text-red-400">Stopped</div></div>
+        </div>
+
+        <div class="card rounded-xl p-5">
+          <div class="flex justify-between mb-3"><h2 class="font-bold">Market & Risk</h2><span id="marketState" class="text-xs text-gray-400">Analyzing</span></div>
+          <canvas id="chart"></canvas>
+        </div>
+
+        <div class="card rounded-xl p-5">
+          <div class="flex justify-between mb-4"><h2 class="font-bold">Recent activity</h2><button id="refresh" class="text-sm text-green-400">Refresh</button></div>
+          <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-gray-500"><tr><th class="text-left py-2">Time</th><th class="text-left">Mode</th><th class="text-left">Pair</th><th class="text-left">Amount</th><th class="text-left">Result</th></tr></thead><tbody id="trades"></tbody></table></div>
+        </div>
+      </section>
+
+      <aside class="xl:col-span-4 space-y-5">
+        <div class="card glow rounded-xl p-5">
+          <h2 class="font-bold mb-4">Trading control</h2>
+          <label class="text-sm text-gray-400">Mode</label>
+          <select id="mode" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
+            <option value="paper">Paper / simulation</option>
+            <option value="live">Real / live</option>
+          </select>
+          <label class="text-sm text-gray-400">Trade amount (SOL)</label>
+          <input id="amount" type="number" min="0.001" step="0.001" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
+          <label class="text-sm text-gray-400">Slippage (basis points)</label>
+          <input id="slippage" type="number" min="1" max="500" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
+          <label class="text-sm text-gray-400">Session trade limit</label>
+          <input id="sessionLimit" type="number" min="1" max="1000" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-4">
+          <div class="grid grid-cols-2 gap-3">
+            <button id="start" class="rounded-lg bg-green-500 text-black font-bold py-3">Start</button>
+            <button id="stop" class="rounded-lg border border-red-500 text-red-400 py-3">Stop</button>
+          </div>
+          <button id="manualTrade" class="w-full mt-3 rounded-lg border border-green-500/50 text-green-400 py-3">Run one trade</button>
+        </div>
+
+        <div class="card rounded-xl p-5">
+          <h2 class="font-bold mb-3">Risk controls</h2>
+          <div class="space-y-3 text-sm">
+            <div class="flex justify-between"><span class="text-gray-400">Auto-convert to USDC</span><input id="autoUsdc" type="checkbox" checked></div>
+            <label class="text-gray-400 block">Max daily loss %</label>
+            <input id="maxLoss" type="number" min="0.1" max="100" step="0.1" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2">
+            <label class="text-gray-400 block">Max fee budget per trade (SOL)</label>
+            <input id="maxGas" type="number" min="0" step="0.0001" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2">
+          </div>
+          <button id="save" class="w-full mt-4 rounded-lg bg-blue-600 py-3 font-bold">Save settings</button>
+        </div>
+
+        <div class="card rounded-xl p-5">
+          <h2 class="font-bold mb-3">Session settlement</h2>
+          <p class="text-xs text-gray-400 mb-3">When the limit is reached, trading stops. Convert the session balance to USDC with one explicit action.</p>
+          <input id="convertAmount" type="number" min="0.000001" step="0.000001" placeholder="SOL amount" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mb-3">
+          <button id="convert" class="w-full rounded-lg border border-yellow-500 text-yellow-300 py-3">Convert SOL to USDC</button>
+        </div>
+
+        <div class="card rounded-xl p-5">
+          <h2 class="font-bold mb-3">Live trading unlock</h2>
+          <p id="walletInfo" class="text-xs text-gray-400 mb-3">Live wallet not configured</p>
+          <input id="unlockText" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mb-3" placeholder="ENABLE LIVE TRADING">
+          <button id="unlock" class="w-full rounded-lg border border-red-500 text-red-400 py-3">Unlock live mode</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

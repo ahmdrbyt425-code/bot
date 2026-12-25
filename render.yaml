@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: solana-trading-bot
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRADING_MODE
+        value: paper
+      - key: SESSION_LIMIT
+        value: 20
+      - key: SOLANA_RPC_URL
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false
+      - key: ADMIN_PASS
+        generateValue: true
+      - key: SOLANA_PRIVATE_KEY
+        sync: false
