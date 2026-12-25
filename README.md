@@ -1,6 +1,6 @@
 # Solana Trading Bot
 
-Dashboard and API for paper trading and controlled Jupiter swaps on Solana.
+Solana trading dashboard with paper mode and Render deployment configuration.
 
 ## Safety model
 
