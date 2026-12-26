@@ -15,17 +15,50 @@ async function readJson(url, headers = {}) {
   return response.json();
 }
 
+function validMint(mint) {
+  return typeof mint === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint);
+}
+
 export async function getJupiterQuote(inputMint, outputMint, amount, apiKey = "", slippageBps = 50) {
   const params = new URLSearchParams({
     inputMint, outputMint, amount: String(amount),
     slippageBps: String(slippageBps), restrictIntermediateTokens: "true"
   });
   const headers = apiKey ? { "x-api-key": apiKey } : {};
-  return readJson(`https://api.jup.ag/swap/v1/quote?${params}`, headers);
+  const quote = await readJson(`https://api.jup.ag/swap/v1/quote?${params}`, headers);
+  if (!quote.outAmount || Number(quote.outAmount) <= 0) throw new Error("Jupiter returned an empty quote");
+  return { ...quote, provider: "jupiter" };
 }
 
-function validMint(mint) {
-  return typeof mint === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint);
+export async function getRaydiumQuote(inputMint, outputMint, amount, slippageBps = 50) {
+  const params = new URLSearchParams({
+    inputMint, outputMint, amount: String(amount),
+    slippageBps: String(slippageBps), txVersion: "V0"
+  });
+  const result = await readJson(`https://transaction-v1.raydium.io/compute/swap-base-in?${params}`);
+  if (!result.success || !result.data?.outputAmount || Number(result.data.outputAmount) <= 0) {
+    throw new Error(result.msg || "Raydium returned an empty quote");
+  }
+  return {
+    ...result.data,
+    outAmount: String(result.data.outputAmount),
+    priceImpactPct: String(result.data.priceImpactPct || 0),
+    provider: "raydium",
+    quoteId: result.id
+  };
+}
+
+/** Jupiter is the primary quote provider; Raydium is used only if Jupiter fails. */
+export async function getPreferredQuote(inputMint, outputMint, amount, apiKey = "", slippageBps = 50) {
+  try {
+    return await getJupiterQuote(inputMint, outputMint, amount, apiKey, slippageBps);
+  } catch (jupiterError) {
+    try {
+      return await getRaydiumQuote(inputMint, outputMint, amount, slippageBps);
+    } catch (raydiumError) {
+      throw new Error(`Jupiter quote failed (${jupiterError.message}); Raydium fallback failed (${raydiumError.message})`);
+    }
+  }
 }
 
 export async function getTokenMarket(symbol, mint) {
@@ -54,10 +87,8 @@ export async function getTokenRoundTripQuote({ symbol, mint, usdcAmount, apiKey 
   const amount = Number(usdcAmount);
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("USDC amount must be positive");
   const market = await getTokenMarket(symbol, mint);
-  const buy = await getJupiterQuote(USDC_MINT, mint, Math.floor(amount * 1e6), apiKey, slippageBps);
-  if (!buy.outAmount || Number(buy.outAmount) <= 0) throw new Error("Jupiter buy quote is unavailable");
-  const sell = await getJupiterQuote(mint, USDC_MINT, buy.outAmount, apiKey, slippageBps);
-  if (!sell.outAmount || Number(sell.outAmount) <= 0) throw new Error("Jupiter reverse quote is unavailable");
+  const buy = await getPreferredQuote(USDC_MINT, mint, Math.floor(amount * 1e6), apiKey, slippageBps);
+  const sell = await getPreferredQuote(mint, USDC_MINT, buy.outAmount, apiKey, slippageBps);
   const returnedUsdc = Number(sell.outAmount) / 1e6;
   const roundTripCostPct = Math.max(0, (1 - returnedUsdc / amount) * 100);
   const impactPct = Math.max(
@@ -71,7 +102,7 @@ export async function getTokenSellQuote({ mint, rawTokenAmount, apiKey = "", sli
   if (!validMint(mint)) throw new Error("Invalid token mint");
   const amount = String(rawTokenAmount);
   if (!/^\d+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
-  return getJupiterQuote(mint, USDC_MINT, amount, apiKey, slippageBps);
+  return getPreferredQuote(mint, USDC_MINT, amount, apiKey, slippageBps);
 }
 
 /** Read-only analysis: no transaction is built, signed, or submitted. */
@@ -80,7 +111,7 @@ export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) 
     const mint = process.env[TOKEN_ENV[symbol]]?.trim();
     if (!validMint(mint)) return { symbol, eligible: false, reason: `${TOKEN_ENV[symbol]} is missing or invalid` };
     try {
-      const { market, returnedUsdc, roundTripCostPct, impactPct } =
+      const { market, buy, sell, returnedUsdc, roundTripCostPct, impactPct } =
         await getTokenRoundTripQuote({ symbol, mint, usdcAmount: usdcProbe, apiKey });
       const analysis = analyzeToken({
         symbol, mint,
@@ -93,7 +124,8 @@ export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) 
       });
       return {
         ...analysis, priceUsd: market.priceUsd, momentum1hPct: market.momentum1hPct,
-        roundTripReturnUsdc: returnedUsdc, tokenDecimals: market.decimals
+        roundTripReturnUsdc: returnedUsdc, tokenDecimals: market.decimals,
+        buyProvider: buy.provider, sellProvider: sell.provider
       };
     } catch (error) {
       return { symbol, mint, eligible: false, reason: error.message };
@@ -101,6 +133,7 @@ export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) 
   }));
   return {
     mode: "read-only-analysis", executionEnabled: false,
+    primaryQuoteProvider: "Jupiter", fallbackQuoteProvider: "Raydium",
     scannedAt: new Date().toISOString(), probeUsdc: usdcProbe,
     analyses, bestOpportunity: selectBestOpportunity(analyses)
   };
