@@ -11,17 +11,17 @@ const base = {
 
 test("rejects unknown symbols and missing mint addresses", () => {
   assert.equal(analyzeToken({ symbol: "FAKE", ...base }).eligible, false);
-  assert.match(analyzeToken({ symbol: "RAY", ...base, mint: "" }).reason, /Mint/);
+  assert.match(analyzeToken({ symbol: "JUP", ...base, mint: "" }).reason, /Mint/);
 });
 
 test("rejects insufficient liquidity, volume, and excessive price impact", () => {
-  assert.equal(analyzeToken({ symbol: "RAY", ...base, market: { ...base.market, liquidityUsd: 10 } }).eligible, false);
-  assert.equal(analyzeToken({ symbol: "RAY", ...base, market: { ...base.market, volume24hUsd: 10 } }).eligible, false);
-  assert.equal(analyzeToken({ symbol: "RAY", ...base, quote: { ...base.quote, priceImpactPct: 1 } }).eligible, false);
+  assert.equal(analyzeToken({ symbol: "JUP", ...base, market: { ...base.market, liquidityUsd: 10 } }).eligible, false);
+  assert.equal(analyzeToken({ symbol: "JUP", ...base, market: { ...base.market, volume24hUsd: 10 } }).eligible, false);
+  assert.equal(analyzeToken({ symbol: "JUP", ...base, quote: { ...base.quote, priceImpactPct: 1 } }).eligible, false);
 });
 
 test("historical momentum must clear quote costs and is not treated as a forecast", () => {
-  const weak = analyzeToken({ symbol: "RAY", ...base, market: { ...base.market, momentum1hPct: 0.2 } });
+  const weak = analyzeToken({ symbol: "JUP", ...base, market: { ...base.market, momentum1hPct: 0.2 } });
   assert.equal(weak.eligible, false);
   const good = analyzeToken({ symbol: "JUP", ...base });
   assert.equal(good.eligible, true);
@@ -29,7 +29,7 @@ test("historical momentum must clear quote costs and is not treated as a forecas
 });
 
 test("core selects the eligible candidate with the highest score", () => {
-  const a = analyzeToken({ symbol: "RAY", ...base });
+  const a = analyzeToken({ symbol: "JUP", ...base });
   const b = analyzeToken({ symbol: "JUP", ...base, market: { ...base.market, momentum1hPct: 2 } });
   assert.equal(selectBestOpportunity([a, b]).symbol, "JUP");
 });
