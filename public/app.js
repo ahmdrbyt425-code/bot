@@ -142,7 +142,7 @@ function escapeHtml(value) { return String(value ?? '').replace(/[&<>]/g, char =
 
 async function scanTokens() {
   const target = document.querySelector("#tokenScan");
-  target.textContent = "Fetching DexScreener markets and Jupiter round-trip quotes…";
+  target.textContent = "Fetching Jupiter market data and round-trip quotes…";
   try {
     const result = await api("/api/multi-token/analysis");
     target.innerHTML = result.analyses.map(item => {
