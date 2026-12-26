@@ -87,7 +87,7 @@ async function refreshMarketChart(){
 }
 function renderQuickMarkets(rows){
  const host=$("#noxQuickMarkets");if(!host)return;host.replaceChildren();
- (rows||[]).slice(0,3).forEach(x=>{const chip=document.createElement("span");chip.className="market-bubble";const name=document.createElement("strong");name.textContent=String(x.symbol||"").toUpperCase();const price=document.createTextNode(x.priceUsd?Number(x.priceUsd).toLocaleString("en-US",{maximumSignificantDigits:5,style:"currency",currency:"USD"}):"Price n/a");chip.append(name,price);host.append(chip)});
+ (rows||[]).slice(0,5).forEach(x=>{const chip=document.createElement("span");chip.className="market-bubble";const name=document.createElement("strong");name.textContent=String(x.symbol||"").toUpperCase();const price=document.createTextNode(x.priceUsd?Number(x.priceUsd).toLocaleString("en-US",{maximumSignificantDigits:5,style:"currency",currency:"USD"}):"Price n/a");chip.append(name,price);host.append(chip)});
  if(!host.children.length)host.textContent="Jupiter market data will appear after scan";
 }
 
