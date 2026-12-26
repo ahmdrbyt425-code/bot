@@ -3,7 +3,7 @@ services:
     name: solana-trading-bot
     runtime: node
     buildCommand: npm install
-    startCommand: npm start
+    startCommand: npm run db:migrate && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -49,3 +49,10 @@ services:
         sync: false
       - key: PUMP_MINT
         sync: false
+
+      - key: MULTI_TOKEN_LIVE_ENABLED
+        value: "false"
+      - key: MULTI_TOKEN_MIN_SOL_RESERVE
+        value: "0.01"
+      - key: JUPITER_PRICE_SNAPSHOT_INTERVAL_MS
+        value: "30000"

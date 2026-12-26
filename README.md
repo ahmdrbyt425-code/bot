@@ -1,61 +1,66 @@
 # Solana Trading Bot
 
-Solana dashboard with an independent multi-token paper engine for RAY, JUP, BONK, ORCA, and PUMP.
+A single-owner Solana trading dashboard with a multi-token paper engine for RAY, JUP, BONK, ORCA and PUMP. RAY here is only the configured token asset symbol; it does not enable a Raydium DEX integration.
+
+## Jupiter-only data and execution
+
+Every external market-data and swap integration in this application uses Jupiter:
+- **Token identity, verification, audit flags, organic score, holders, liquidity and trading statistics:** Jupiter Tokens API V2.
+- **Reference USD prices, price-change percentage and price block ID:** Jupiter Price API V3.
+- **Executable buy/sell quotes and swap transactions:** Jupiter Swap API.
+- **No Raydium API, no Raydium fallback, and no third-party market-price fallback.** Jupiter quote requests explicitly exclude Raydium, Raydium CLMM and Raydium CPMM; returned route plans are checked and blocked if any Raydium-labelled venue appears. If Jupiter cannot return a compliant quote, the trade fails closed.
+
+The application uses Jupiter as its only market-data and swap provider. The Solana RPC connection is used only for wallet balance/network support, not as a competing price or swap provider.
 
 ## Multi-token Core
 
-- Five token workers analyze separate, explicitly configured Solana mints in parallel.
-- DexScreener provides market liquidity, volume, and recent one-hour momentum.
-- Jupiter provides primary buy/sell quotes; Raydium Trade API is the quote-only fallback when Jupiter fails. The scanner measures round-trip friction.
-- Noxbot Core selects the highest-ranked eligible token.
-- The paper engine uses USDC accounting, dynamic sizing, a 20% reserve, a 70% maximum position cap, and one open position globally.
-- Positions, quote snapshots, trades, and decisions are persisted in Neon Postgres.
-- Paper trades are simulated from quotes only. The paper engine never signs or broadcasts a Solana transaction.
-- One-hour momentum is historical data, not a forecast or evidence of future profitability.
+- Five configured token workers analyze independent mint addresses in parallel.
+- Tokens are identified by mint address, not ticker alone.
+- A token is excluded if Jupiter does not verify the configured mint, flags it as suspicious, or does not return the required current market data.
+- The engine compares Jupiter USDC-to-token and token-to-USDC quotes for round-trip friction.
+- Noxbot Core selects the highest-ranked eligible opportunity.
+- The paper engine uses USDC accounting, dynamic sizing, a reserve, and database-backed position/trade/decision records.
+- Paper trades are simulated from Jupiter quotes only. They never sign or broadcast a transaction.
+- Historical momentum is a filter, not a forecast or evidence of future profitability.
 
-## Neon setup
+## Jupiter APIs
 
-In Render, set:
-- `DATABASE_URL`: pooled Neon connection string for the application.
-- `DATABASE_URL_UNPOOLED`: direct Neon connection string for schema migrations (optional at runtime).
-- `JUPITER_API_KEY` and `RAY_MINT`, `JUP_MINT`, `BONK_MINT`, `ORCA_MINT`, `PUMP_MINT`.
+- `GET https://api.jup.ag/tokens/v2/search?query={mint}`
+- `GET https://api.jup.ag/price/v3?ids={mints}`
+- `GET https://api.jup.ag/swap/v1/quote?...`
+- `POST https://api.jup.ag/swap/v1/swap`
 
-Apply the additive schema migration once, using a direct (non-pooler) connection:
+Set `JUPITER_API_KEY` in Render. Never put API keys, private keys or seed phrases in GitHub.
+
+## Neon setup and price chart
+
+The SOL chart is built from historical snapshots collected from Jupiter Price API V3 and stored in Neon. Jupiter's Price API provides current prices and 24-hour change, not a historical candle series; the dashboard therefore shows a collection message until at least two snapshots exist. History begins accumulating after deployment and is not backfilled with third-party data.
+
+Set:
+- `DATABASE_URL`: pooled Neon connection string.
+- `DATABASE_URL_UNPOOLED`: direct Neon connection string for migrations (optional at runtime).
+
+Render runs the idempotent schema migration before starting the web service. For a manual migration, use the direct connection:
 
 ```bash
 npm install
 DATABASE_URL_UNPOOLED='postgresql://…' npm run db:migrate
 ```
 
-The migration creates only `multi_token_*` tables and does not alter existing Noxbot pool or account tables. The application reports the paper engine unavailable until all four tables exist.
+## Environment and safety
 
-Default paper settings:
-- Initial simulation balance: `PAPER_INITIAL_USDC=100`
-- Reserve: 20%
-- Maximum single position: 70% of available cash
-- Stop loss: `PAPER_STOP_LOSS_PCT=2`
-- Minimum net quote profit to close: `PAPER_MIN_PROFIT_PCT=0.35`
-- Tick interval: `PAPER_ENGINE_INTERVAL_MS=15000`
+- `TRADING_MODE=paper`
+- `LIVE_TRADING_ENABLED=false`
+- `LIVE_TRADING_RELEASE_APPROVED=false`
+- `MULTI_TOKEN_LIVE_ENABLED=false`
+- `PAPER_INITIAL_USDC=100`
+- `PAPER_ENGINE_INTERVAL_MS=15000`
+- `JUPITER_PRICE_SNAPSHOT_INTERVAL_MS=30000`
 
-## Safety gates
-
-- The multi-token paper engine is separate from the existing SOL bot.
-- No live token execution has been implemented in this branch.
-- The existing live endpoints remain locked unless both `LIVE_TRADING_ENABLED=true` and `LIVE_TRADING_RELEASE_APPROVED=true` are set.
-- Both flags remain `false` in `render.yaml`.
-- Never put private keys, seed phrases, or API keys in GitHub.
+All three live gates are independent and must remain closed until the full integration, database accounting, risk controls and test suite are verified. A running paper engine does not execute live swaps.
 
 ## Tests
 
 ```bash
 npm test
-```
-
-## Local run
-
-```bash
-npm install
-cp .env.example .env
-npm run db:migrate
-npm start
 ```

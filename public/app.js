@@ -131,7 +131,7 @@ async function loadMarket() {
     const el = document.querySelector("#solChange");
     el.textContent = `${change >= 0 ? "+" : ""}${change.toFixed(2)}% 24h`;
     el.className = change >= 0 ? "text-sm mt-1 text-green-400" : "text-sm mt-1 text-red-400";
-    document.querySelector("#marketState").textContent = Math.abs(change) > 5 ? "High volatility" : "Normal volatility";
+    document.querySelector("#marketState").textContent = `Jupiter Price API · ${Math.abs(change) > 5 ? "High volatility" : "Normal volatility"} · ${market.chartHistoryPoints || 0} history points`;
     drawChart(market.prices || []);
   } catch (e) {
     document.querySelector("#marketState").textContent = "Market feed unavailable";
@@ -142,7 +142,7 @@ function escapeHtml(value) { return String(value ?? '').replace(/[&<>]/g, char =
 
 async function scanTokens() {
   const target = document.querySelector("#tokenScan");
-  target.textContent = "Fetching DexScreener markets and Jupiter round-trip quotes…";
+  target.textContent = "Fetching Jupiter market data and round-trip quotes…";
   try {
     const result = await api("/api/multi-token/analysis");
     target.innerHTML = result.analyses.map(item => {
@@ -204,7 +204,14 @@ function drawChart(prices) {
   ctx.clearRect(0,0,w,h);
   ctx.strokeStyle = "#263244"; ctx.lineWidth = 1;
   for (let i=0;i<6;i++){ctx.beginPath();ctx.moveTo(0,i*h/5);ctx.lineTo(w,i*h/5);ctx.stroke();}
-  const points = prices.length > 1 ? prices : [0,0];
+  if (!Array.isArray(prices) || prices.length < 2) {
+    ctx.fillStyle = "#9ca3af";
+    ctx.font = "12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Collecting Jupiter price history…", w / 2, h / 2);
+    return;
+  }
+  const points = prices;
   const min = Math.min(...points);
   const max = Math.max(...points);
   const range = max - min || 1;

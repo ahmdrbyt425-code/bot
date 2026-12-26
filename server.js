@@ -109,26 +109,6 @@ function loadKeypair() {
   }
 }
 
-async function jupiterPost(pathName, body) {
-  const headers = { "Content-Type": "application/json" };
-  if (jupiterKey) headers["x-api-key"] = jupiterKey;
-  const response = await fetch(`https://quote-api.jup.ag/v6${pathName}`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body)
-  });
-  if (!response.ok) throw new Error(`Jupiter ${response.status}: ${await response.text()}`);
-  return response.json();
-}
-
-async function jupiterGet(pathName) {
-  const headers = {};
-  if (jupiterKey) headers["x-api-key"] = jupiterKey;
-  const response = await fetch(`https://lite-api.jup.ag${pathName}`, { headers });
-  if (!response.ok) throw new Error(`Jupiter ${response.status}: ${await response.text()}`);
-  return response.json();
-}
-
 async function getQuote(inputMint, outputMint, amountUi) {
   const decimals = inputMint === SOL_MINT ? 9 : inputMint === USDC_MINT ? 6 : 6;
   const amount = Math.floor(Number(amountUi) * 10 ** decimals).toString();
@@ -140,55 +120,59 @@ async function getQuote(inputMint, outputMint, amountUi) {
     outputMint,
     amount,
     slippageBps: String(state.slippageBps),
-    restrictIntermediateTokens: "true"
+    restrictIntermediateTokens: "true",
+    excludeDexes: "Raydium,Raydium CLMM,Raydium CPMM"
   });
   const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`, { headers });
   if (!response.ok) throw new Error(`Jupiter quote ${response.status}: ${await response.text()}`);
   const quote = await response.json();
+  const routeLabels = (quote.routePlan || []).map(step => String(step.swapInfo?.label || ""));
+  if (routeLabels.some(label => /^raydium/i.test(label))) {
+    throw new Error("Jupiter selected a Raydium liquidity route; trade blocked by policy");
+  }
   return { quote, decimals, amount };
 }
 
 let latestMarket = null;
 
+// Collect Jupiter-only price snapshots for the rolling dashboard chart.
+setInterval(() => {
+  fetchLatestMarket().catch(error => {
+    state.lastDecision = `Jupiter price snapshot failed: ${error.message}`;
+  });
+}, Math.max(15000, Number(process.env.JUPITER_PRICE_SNAPSHOT_INTERVAL_MS || 30000)));
+
 async function fetchLatestMarket() {
   try {
-    const chartResponse = await fetch(
-      "https://api.coingecko.com/api/v3/coins/solana/market_chart?vs_currency=usd&days=1&interval=hourly",
-      { headers: { accept: "application/json" } }
+    const headers = jupiterKey ? { "x-api-key": jupiterKey } : {};
+    const response = await fetch(
+      `https://api.jup.ag/price/v3?ids=${SOL_MINT}`,
+      { headers, signal: AbortSignal.timeout(12000) }
     );
-    if (chartResponse.ok) {
-      const chart = await chartResponse.json();
-      const prices = (chart.prices || []).map(item => Number(item[1])).filter(Number.isFinite);
-      if (prices.length) {
-        latestMarket = {
-          priceUsd: prices.at(-1),
-          change24hPct: ((prices.at(-1) - prices[0]) / prices[0]) * 100,
-          prices,
-          source: "coingecko"
-        };
-        return latestMarket;
-      }
-    }
-
-    const response = await fetch("https://api.dexscreener.com/latest/dex/search?q=SOL%20USDC");
-    if (!response.ok) throw new Error("Market feed unavailable");
+    if (!response.ok) throw new Error(`Jupiter Price API ${response.status}: ${await response.text()}`);
     const data = await response.json();
-    const pair = (data.pairs || []).find(p =>
-      p.chainId === "solana" &&
-      p.baseToken?.symbol === "SOL" &&
-      p.quoteToken?.symbol === "USDC"
-    );
-    if (!pair) throw new Error("SOL/USDC pair not found");
+    const sol = data?.[SOL_MINT];
+    if (!sol || !Number.isFinite(Number(sol.usdPrice)) || Number(sol.usdPrice) <= 0) {
+      throw new Error("Jupiter Price API did not return a trusted SOL/USD price");
+    }
     latestMarket = {
-      priceUsd: Number(pair.priceUsd),
-      change24hPct: Number(pair.priceChange?.h24 || 0),
+      priceUsd: Number(sol.usdPrice),
+      change24hPct: Number(sol.priceChange24h || 0),
       prices: [],
-      source: "dexscreener"
+      blockId: sol.blockId,
+      createdAt: sol.createdAt || null,
+      source: "Jupiter Price API V3"
     };
+    if (pool && Number.isSafeInteger(Number(sol.blockId))) {
+      await pool.query(
+        "INSERT INTO public.jupiter_price_snapshots (mint,price_usd,price_change_24h_pct,block_id) VALUES ($1,$2,$3,$4) ON CONFLICT (mint,block_id) DO NOTHING",
+        [SOL_MINT, latestMarket.priceUsd, latestMarket.change24hPct, Number(sol.blockId)]
+      );
+    }
     return latestMarket;
   } catch (error) {
-    state.lastDecision = `Market unavailable: ${error.message}`;
-    return latestMarket;
+    state.lastDecision = `Jupiter market data unavailable: ${error.message}`;
+    return null;
   }
 }
 
@@ -625,75 +609,30 @@ app.get("/api/multi-token/analysis", auth, async (_req, res) => {
 
 app.get("/api/market", auth, async (_req, res) => {
   try {
-    const chartResponse = await fetch(
-      "https://api.coingecko.com/api/v3/coins/solana/market_chart?vs_currency=usd&days=1&interval=hourly",
-      { headers: { accept: "application/json" } }
-    );
-    if (chartResponse.ok) {
-      const chart = await chartResponse.json();
-      const prices = (chart.prices || []).map(item => Number(item[1])).filter(Number.isFinite);
-      if (prices.length) {
-        const price = prices.at(-1);
-        const change = ((price - prices[0]) / prices[0]) * 100;
-        return res.json({
-          solana: { usd: price, usd_24h_change: change },
-          prices
-        });
-      }
+    const market = await fetchLatestMarket();
+    if (!market) throw new Error(state.lastDecision || "Jupiter price unavailable");
+    let prices = [];
+    if (pool) {
+      const history = await pool.query(
+        "SELECT price_usd FROM public.jupiter_price_snapshots WHERE mint = $1 AND observed_at >= now() - interval '24 hours' ORDER BY observed_at ASC",
+        [SOL_MINT]
+      );
+      prices = history.rows.map(row => Number(row.price_usd)).filter(value => Number.isFinite(value) && value > 0);
     }
-
-    let response = await fetch(
-      "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true",
-      { headers: { accept: "application/json" } }
-    );
-    if (response.ok) {
-      const simple = await response.json();
-      if (simple.solana?.usd) {
-        return res.json({
-          solana: {
-            usd: simple.solana.usd,
-            usd_24h_change: simple.solana.usd_24h_change || 0,
-            usd_24h_vol: simple.solana.usd_24h_vol || 0
-          },
-          prices: []
-        });
-      }
-    }
-
-    response = await fetch(
-      "https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT",
-      { headers: { accept: "application/json" } }
-    );
-    if (response.ok) {
-      const ticker = await response.json();
-      return res.json({
-        solana: {
-          usd: Number(ticker.lastPrice),
-          usd_24h_change: Number(ticker.priceChangePercent),
-          usd_24h_vol: Number(ticker.quoteVolume)
-        },
-        prices: []
-      });
-    }
-
-    response = await fetch(
-      "https://api.dexscreener.com/latest/dex/search?q=SOL%20USDC",
-      { headers: { accept: "application/json" } }
-    );
-    if (!response.ok) throw new Error(`Market APIs unavailable (${response.status})`);
-    const data = await response.json();
-    const pair = (data.pairs || []).find(p => p.chainId === "solana" && p.baseToken?.symbol === "SOL" && p.quoteToken?.symbol === "USDC");
-    if (!pair) throw new Error("SOL/USDC market pair not found");
     res.json({
       solana: {
-        usd: Number(pair.priceUsd),
-        usd_24h_change: Number(pair.priceChange?.h24 || 0),
-        usd_24h_vol: Number(pair.volume?.h24 || 0)
+        usd: market.priceUsd,
+        usd_24h_change: market.change24hPct,
+        block_id: market.blockId,
+        created_at: market.createdAt
       },
-      prices: []
+      prices,
+      source: "Jupiter Price API V3",
+      chartHistoryAvailable: prices.length > 1,
+      chartHistoryPoints: prices.length
     });
   } catch (error) {
-    res.status(502).json({ error: error.message });
+    res.status(502).json({ error: error.message, source: "Jupiter Price API V3 only" });
   }
 });
 

@@ -60,3 +60,15 @@ CREATE TABLE IF NOT EXISTS public.multi_token_decisions (
 );
 CREATE INDEX IF NOT EXISTS multi_token_decisions_created_idx
   ON public.multi_token_decisions(created_at DESC);
+
+-- Jupiter Price API V3 snapshots power dashboard chart history.
+CREATE TABLE IF NOT EXISTS public.jupiter_price_snapshots (
+  mint text NOT NULL,
+  price_usd numeric(30,12) NOT NULL CHECK (price_usd > 0),
+  price_change_24h_pct numeric(12,6),
+  block_id bigint NOT NULL,
+  observed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (mint, block_id)
+);
+CREATE INDEX IF NOT EXISTS jupiter_price_snapshots_observed_idx
+  ON public.jupiter_price_snapshots(mint, observed_at DESC);
