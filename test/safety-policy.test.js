@@ -36,3 +36,8 @@ test("Jupiter scanning is serialized and the paper engine has a 60-second minimu
   assert.match(scanner, /JUPITER_MIN_REQUEST_GAP_MS/);
   assert.match(server, /Math\.max\(60000, Number\(process\.env\.PAPER_ENGINE_INTERVAL_MS \|\| 60000\)\)/);
 });
+
+test("market scans retain mint IDs so every Jupiter asset can be persisted", () => {
+  const marketSource = fs.readFileSync(new URL("../multi-token-market.js", import.meta.url), "utf8");
+  assert.match(marketSource, /analyses\.push\(\{ \.\.\.preliminary, mint,/);
+});
