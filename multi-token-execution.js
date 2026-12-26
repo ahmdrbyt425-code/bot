@@ -55,7 +55,7 @@ export function assertSafeSwapQuote(quote, {
   }
   const impact = Number(quote.priceImpactPct || 0);
   if (!Number.isFinite(impact) || Math.abs(impact) * 100 > maxPriceImpactPct) {
-    throw new Error(`Jupiter price impact exceeds configured limit (${impact}%)`);
+    throw new Error(`Jupiter Price impact exceeds configured limit (${impact}%)`);
   }
   return true;
 }
