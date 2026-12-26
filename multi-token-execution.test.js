@@ -12,10 +12,9 @@ const gatesOpen = {
   MULTI_TOKEN_LIVE_ENABLED: "true"
 };
 
-test("multi-token live executor requires all three independent deployment gates", () => {
-  assert.throws(() => assertMultiTokenLiveGates({ ...gatesOpen, MULTI_TOKEN_LIVE_ENABLED: "false" }), /MULTI_TOKEN_LIVE_ENABLED/);
-  assert.throws(() => assertMultiTokenLiveGates({ LIVE_TRADING_ENABLED: "true" }), /LIVE_TRADING_RELEASE_APPROVED/);
-  assert.doesNotThrow(() => assertMultiTokenLiveGates(gatesOpen));
+test("multi-token live executor remains build-locked even if every environment gate is true", () => {
+  assert.throws(() => assertMultiTokenLiveGates({}), /disabled in this build/);
+  assert.throws(() => assertMultiTokenLiveGates(gatesOpen), /disabled in this build/);
 });
 
 test("swap quote must match exact input and output mints and amount", () => {
