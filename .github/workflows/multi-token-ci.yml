@@ -3,6 +3,7 @@ name: Multi-token engine checks
 on:
   push:
     branches:
+      - main
       - feature/multi-token-noxbot-core
   pull_request:
     branches:
@@ -17,7 +18,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm install
+      - run: npm ci
       - run: npm test
       - name: Syntax-check server and engine modules
         run: |
