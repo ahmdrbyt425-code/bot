@@ -20,8 +20,11 @@ function setupNoxbotMenu(){
   document.addEventListener("click",e=>{if(!e.target.closest("#floatingMenuWrap"))setOriginal(false)});
  }
  document.addEventListener("keydown",e=>{if(e.key==="Escape")setOriginal(false)});
+ const themeButton=$("#themeToggle"),themeLabel=$("#themeToggleLabel");
+ const applyTheme=()=>{document.body.classList.toggle("day-mode",dayMode);if(themeLabel)themeLabel.textContent=dayMode?"Switch to night mode":"Switch to day mode";if(themeButton)themeButton.setAttribute("aria-pressed",String(dayMode));};
  dayMode=(new Date().getHours()>=7&&new Date().getHours()<19);
- document.body.classList.toggle("day-mode",dayMode);
+ applyTheme();
+ if(themeButton)themeButton.addEventListener("click",()=>{dayMode=!dayMode;applyTheme()});
  const updateClock=()=>{$("#noxClock").textContent=new Date().toLocaleTimeString("en-GB",{timeZone:"UTC",hour12:false})+" UTC";};
  updateClock();setInterval(updateClock,1000);
 }
