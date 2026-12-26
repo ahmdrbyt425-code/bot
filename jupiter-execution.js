@@ -20,7 +20,8 @@ async function requestJson(fetchImpl, url, options = {}) {
 /**
  * Shared Jupiter-only swap executor. Live execution is fail-closed and requires
  * both deployment gates. Tests inject transaction signing and RPC dependencies;
- * no test should broadcast to mainnet.
+ * no test should broadcast to mainnet. The in-process map coalesces concurrent
+ * requests only; production must persist idempotency and reconciliation in the DB.
  */
 export async function executeJupiterSwap({
   inputMint,
