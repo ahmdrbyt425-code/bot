@@ -167,11 +167,14 @@ export async function executeMultiTokenSwap({
 
   const balance = await getWalletInputBalance(connection, keypair.publicKey, inputMint);
   if (balance < BigInt(inputAmountRaw)) throw new Error("Insufficient input-token balance");
+  const nativeSolLamports = BigInt(await connection.getBalance(keypair.publicKey));
+  const reserveLamports = BigInt(Math.ceil(minSolReserve * 1e9));
   if (inputMint === SOL_MINT) {
-    const reserveLamports = BigInt(Math.ceil(minSolReserve * 1e9));
-    if (balance - BigInt(inputAmountRaw) < reserveLamports) {
+    if (nativeSolLamports - BigInt(inputAmountRaw) < reserveLamports) {
       throw new Error("Swap would consume the protected SOL network-fee reserve");
     }
+  } else if (nativeSolLamports < reserveLamports) {
+    throw new Error("Wallet does not have the protected SOL network-fee reserve");
   }
 
   let selected;
