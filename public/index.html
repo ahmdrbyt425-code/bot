@@ -92,6 +92,31 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 
 
 
+
+/* Independent global-market side dock; center menu remains untouched */
+.market-side-dock{position:fixed;z-index:70;left:14px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:10px}
+.market-side-trigger{width:54px;height:54px;border-radius:18px;border:1px solid rgba(96,165,250,.58);background:linear-gradient(145deg,#173451,#0b1b2c);color:#dff3ff;box-shadow:0 8px 32px rgba(0,0,0,.48),0 0 24px rgba(59,130,246,.2);display:grid;place-items:center;font-size:23px}
+.market-side-trigger[aria-expanded="true"]{border-color:rgba(72,240,181,.65);box-shadow:0 0 28px rgba(72,240,181,.18)}
+.market-side-panel{width:min(440px,calc(100vw - 92px));max-height:min(84vh,850px);overflow:auto;padding:15px;border:1px solid rgba(96,165,250,.25);border-radius:22px;background:rgba(7,14,26,.97);color:#e8f2ff;box-shadow:0 24px 80px rgba(0,0,0,.62),0 0 32px rgba(59,130,246,.1);backdrop-filter:blur(24px)}
+.market-side-panel[hidden]{display:none}
+.market-side-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.market-side-title{font-size:13px;font-weight:800;letter-spacing:.08em;color:#9bd9ff}
+.market-side-close{width:32px;height:32px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit}
+.market-side-section{border:1px solid var(--line);border-radius:15px;padding:11px;background:rgba(255,255,255,.025);margin-top:11px}
+.market-side-section h3{font-size:13px;margin:0 0 9px}
+.market-side-section iframe{display:block;width:100%;height:330px;border:0;border-radius:11px;background:#0b1220}
+.market-side-footnote{font-size:10px;color:#91a2b8;margin-top:7px;line-height:1.5}
+.exchange-clock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.exchange-clock{padding:9px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.035);min-width:0}
+.exchange-clock-top{display:flex;justify-content:space-between;gap:5px;align-items:center;font-size:11px;font-weight:700}
+.exchange-clock-time{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:6px;color:#e5f8ff}
+.exchange-clock-meta{font-size:10px;color:#9aacc1;margin-top:3px}
+.exchange-open{color:#48f0b5}.exchange-closed{color:#fbbf24}
+body.day-mode .market-side-panel{background:rgba(247,252,255,.98);color:#142333;border-color:rgba(15,40,60,.15)}
+body.day-mode .exchange-clock{background:rgba(15,40,60,.035)}
+body.day-mode .exchange-clock-time{color:#123c50}
+@media(max-width:640px){.market-side-dock{top:auto;bottom:max(18px,env(safe-area-inset-bottom));left:12px;transform:none}.market-side-trigger{width:52px;height:52px;border-radius:17px}.market-side-panel{position:fixed;left:10px;right:10px;bottom:82px;width:auto;max-height:78vh;padding:12px}.market-side-section iframe{height:290px}}
+
 </style></head>
 <body>
 <div id="login" class="min-h-screen flex items-center justify-center p-4">
@@ -128,6 +153,16 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 <div id="systemStatus" class="muted mt-4">Checking database readiness…</div></aside>
 </section>
 </main></div>
+
+
+<div class="market-side-dock" id="marketSideDock">
+ <section class="market-side-panel" id="marketSidePanel" hidden aria-label="Global markets">
+  <div class="market-side-head"><div><div class="market-side-title">GLOBAL MARKETS</div><div class="market-side-footnote">Crypto bubbles and world exchange sessions</div></div><button class="market-side-close" id="marketSideClose" type="button" aria-label="Close market panel">×</button></div>
+  <section class="market-side-section"><h3>🫧 Crypto Bubbles · Top 100</h3><iframe src="https://cryptobubbles.org/ar/embed?period=day&count=100" title="Crypto Bubbles Arabic live market map" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen"></iframe><div class="market-side-footnote">Interactive market bubbles. <a href="https://cryptobubbles.net/ar" target="_blank" rel="noopener noreferrer">Open CryptoBubbles</a></div></section>
+  <section class="market-side-section"><h3>🌐 Stock exchange hours · Market 24H</h3><div class="exchange-clock-grid" id="exchangeClockGrid"></div><div class="market-side-footnote">Times use each exchange's local timezone and regular weekday session. Public holidays and special sessions may differ. <a href="https://market24hclock.com/" target="_blank" rel="noopener noreferrer">Market24hClock reference</a></div></section>
+ </section>
+ <button class="market-side-trigger" id="marketSideButton" type="button" aria-expanded="false" aria-controls="marketSidePanel" aria-label="Open global market bubbles and exchange clock">◉</button>
+</div>
 
     <div class="floating-menu-wrap" id="floatingMenuWrap">
       <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot quick menu">
