@@ -5,38 +5,28 @@ function showApp(){ $("#login").classList.add("hidden");$("#app").classList.remo
 async function login(e){e.preventDefault();try{const d=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:$("#password").value})}).then(r=>r.json());if(!d.token)throw new Error(d.error||"Login failed");token=d.token;localStorage.setItem("adminToken",token);showApp()}catch(x){$("#loginError").textContent=x.message}}
 function logout(){localStorage.removeItem("adminToken");token=null;location.reload()}
 async function refreshCore(){try{const h=await fetch("/api/health").then(r=>r.json());$("#systemStatus").textContent=h.multiTokenPaperReady?"Neon database ready · Jupiter market services configured":"Database: "+(h.multiTokenPaperReason||"not ready");await refreshPaperEngine()}catch(e){$("#systemStatus").textContent=e.message}}
-async function scanTokens(){const target=$("#tokenScan");$("#scanState").textContent="Querying Jupiter…";target.innerHTML='<div class="signal muted">Loading token verification, prices and executable quote analysis…</div>';try{const d=await api("/api/multi-token/analysis");const rows=d.analyses||[];$("#assetCount").textContent=rows.length;$("#bestCandidate").textContent=d.bestOpportunity?.symbol||"None";renderCryptoBubbles(rows);target.innerHTML=rows.map(x=>{const ok=Boolean(x.eligible);const details=ok?`Signal after quote costs: ${Number(x.signalAfterCostsPct||0).toFixed(3)}% · momentum: ${Number(x.momentum1hPct||0).toFixed(3)}% · impact: ${Number(x.impactPct||0).toFixed(3)}%`:String(x.reason||"Filtered");return `<div class="signal"><div class="signal-top"><strong>${escapeHtml(x.symbol)}</strong><span class="${ok?"good":"muted"}">${ok?"Eligible for paper evaluation":"Filtered"}</span></div><div class="muted mt-2">${escapeHtml(details)}</div></div>`}).join("")||'<div class="signal muted">No market results returned.</div>';$("#scanState").textContent="Jupiter scan complete · "+new Date().toLocaleTimeString()}catch(e){target.innerHTML=`<div class="signal warn">${escapeHtml(e.message)}</div>`;$("#scanState").textContent="Scan unavailable"}}
-
-const MARKET_SESSIONS=[
-{name:"Sydney",tz:"Australia/Sydney",open:10,close:19},
-{name:"Tokyo",tz:"Asia/Tokyo",open:9,close:18},
-{name:"London",tz:"Europe/London",open:8,close:17},
-{name:"New York",tz:"America/New_York",open:8,close:17}
-];
-function marketTimeParts(tz){const parts=new Intl.DateTimeFormat("en-GB",{timeZone:tz,weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());return Object.fromEntries(parts.map(p=>[p.type,p.value]))}
-function marketClockTick(){
- const now=new Date();const local=$("#marketLocalClock");if(local)local.textContent=now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
- const list=$("#marketSessionList");if(!list)return;
- list.innerHTML=MARKET_SESSIONS.map(m=>{const p=marketTimeParts(m.tz),h=Number(p.hour),mins=Number(p.minute),weekday=p.weekday!=="Sat"&&p.weekday!=="Sun",open=weekday&&(h>m.open||(h===m.open&&mins>=0))&&h<m.close;const time=new Intl.DateTimeFormat("en-GB",{timeZone:m.tz,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(now);return `<div class="market-session"><strong>${m.name}</strong><time>${time}</time><small>${String(m.open).padStart(2,"0")}:00–${String(m.close).padStart(2,"0")}:00 local · <span class="${open?"session-open":"session-closed"}">${open?"OPEN":"CLOSED"}</span></small></div>`}).join("");
-}
-function renderCryptoBubbles(rows){
- const target=$("#cryptoBubbles");if(!target)return;
- const usable=(rows||[]).filter(x=>Number.isFinite(Number(x.priceUsd))&&Number(x.priceUsd)>0);
- if(!usable.length){target.innerHTML='<span class="muted">Jupiter prices will appear after a successful scan.</span>';return}
- target.innerHTML=usable.map(x=>{const price=Number(x.priceUsd),change=Number(x.priceChange24hPct),volume=Math.max(0,Number(x.volume24hUsd)||0);const priceText=price>=1?"$"+price.toLocaleString(undefined,{maximumFractionDigits:2}):"$"+price.toPrecision(3);const changeText=Number.isFinite(change)?(change>0?"+":"")+change.toFixed(2)+"%":"—";const color=Number.isFinite(change)?(change>=0?"#48f0b5":"#fda4af"):"#cbd5e1";const size=Math.max(54,Math.min(82,54+Math.log10(Math.max(1,volume))*4));return `<div class="crypto-bubble" style="width:${size}px;height:${size}px" title="${escapeHtml(x.name||x.symbol)} · 24h volume ${volume.toLocaleString()}"><b>${escapeHtml(x.symbol)}</b><span>${priceText}</span><em style="color:${color}">${changeText}</em></div>`}).join("");
-}
-function setupMarketFloat(){
- const button=$("#marketFloatButton"),panel=$("#marketFloatPanel");if(!button||!panel)return;
- const setOpen=open=>{panel.hidden=!open;button.setAttribute("aria-expanded",String(open));button.setAttribute("aria-label",open?"Close market clock":"Open market hours and crypto bubbles")};
- button.addEventListener("click",()=>setOpen(panel.hidden));
- document.addEventListener("click",e=>{if(!e.target.closest("#marketFloatWrap"))setOpen(false)});
- document.addEventListener("keydown",e=>{if(e.key==="Escape")setOpen(false)});
- marketClockTick();setInterval(marketClockTick,1000);
-}
+async function scanTokens(){const target=$("#tokenScan");$("#scanState").textContent="Querying Jupiter…";target.innerHTML='<div class="signal muted">Loading token verification, prices and executable quote analysis…</div>';try{const d=await api("/api/multi-token/analysis");const rows=d.analyses||[];$("#assetCount").textContent=rows.length;$("#bestCandidate").textContent=d.bestOpportunity?.symbol||"None";target.innerHTML=rows.map(x=>{const ok=Boolean(x.eligible);const details=ok?`Signal after quote costs: ${Number(x.signalAfterCostsPct||0).toFixed(3)}% · momentum: ${Number(x.momentum1hPct||0).toFixed(3)}% · impact: ${Number(x.impactPct||0).toFixed(3)}%`:String(x.reason||"Filtered");return `<div class="signal"><div class="signal-top"><strong>${escapeHtml(x.symbol)}</strong><span class="${ok?"good":"muted"}">${ok?"Eligible for paper evaluation":"Filtered"}</span></div><div class="muted mt-2">${escapeHtml(details)}</div></div>`}).join("")||'<div class="signal muted">No market results returned.</div>';$("#scanState").textContent="Jupiter scan complete · "+new Date().toLocaleTimeString()}catch(e){target.innerHTML=`<div class="signal warn">${escapeHtml(e.message)}</div>`;$("#scanState").textContent="Scan unavailable"}}
 
 function escapeHtml(v){return String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 async function refreshPaperEngine(){try{const d=await api("/api/multi-token/paper/status");const s=d.state;$("#engineState").textContent=s?.running?"Running":"Paused";$("#paperEngineStatus").textContent=s?.running?"Running · paper only":"Paused · paper only";$("#paperCash").textContent=s?"$"+Number(s.cash_balance_usdc).toFixed(2):"—";$("#paperPosition").textContent=d.position?d.position.token_symbol+" · $"+Number(d.position.invested_usdc).toFixed(2):"No open position";$("#paperEngineMessage").textContent=s?.last_decision||"No paper decisions yet.";const trades=d.trades||[];$("#paperTradeCount").textContent=trades.length;$("#paperTrades").innerHTML=trades.slice(0,6).map(t=>`<div class="signal"><div class="signal-top"><strong>${escapeHtml(t.event_type)} · ${escapeHtml(t.token_symbol)}</strong><span class="muted">${new Date(t.created_at).toLocaleString()}</span></div><div class="muted mt-1">USDC amount: ${Number(t.usdc_amount).toFixed(3)}</div></div>`).join("")||'<div class="muted">No paper events yet.</div>'}catch(e){$("#engineState").textContent="Unavailable";$("#paperEngineStatus").textContent="Database unavailable";$("#paperEngineMessage").textContent=e.message;$("#systemStatus").textContent=e.message}}
 async function paperStart(){try{await api("/api/multi-token/paper/start",{method:"POST",body:"{}"});await refreshPaperEngine()}catch(e){alert(e.message)}}
 async function paperStop(){try{await api("/api/multi-token/paper/stop",{method:"POST",body:"{}"});await refreshPaperEngine()}catch(e){alert(e.message)}}
-function setupNoxbotMenu(){const button=$("#floatingMenuButton"),panel=$("#floatingMenuPanel"),clock=$("#noxClock");let manualThemeOverride=false;const setMenu=open=>{panel.hidden=!open;button.setAttribute("aria-expanded",String(open));button.setAttribute("aria-label",open?"Close Noxbot menu":"Open Noxbot menu");button.textContent=open?"×":"✣"};button.addEventListener("click",()=>setMenu(panel.hidden));panel.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));document.addEventListener("click",e=>{if(!e.target.closest("#floatingMenuWrap"))setMenu(false)});document.addEventListener("keydown",e=>{if(e.key==="Escape")setMenu(false)});const tick=()=>{const n=new Date();clock.textContent=n.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});if(!manualThemeOverride)document.body.classList.toggle("day-mode",n.getHours()>=7&&n.getHours()<19)};tick();setInterval(tick,1000);$("#themeToggle").addEventListener("click",()=>{manualThemeOverride=true;document.body.classList.toggle("day-mode")});$("#menuLogout").addEventListener("click",logout)}
-$("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#refreshCore").addEventListener("click",refreshCore);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();setupMarketFloat();if(token)showApp();
+function setupNoxbotMenu(){
+ const menus=[
+  {wrap:$("#floatingMenuWrap"),button:$("#floatingMenuButton"),panel:$("#floatingMenuPanel"),clock:$("#noxClock"),theme:$("#themeToggle"),logout:$("#menuLogout")},
+  {wrap:$("#floatingMenuWrapLeft"),button:$("#floatingMenuButtonLeft"),panel:$("#floatingMenuPanelLeft"),clock:$("#noxClockLeft"),theme:$("#themeToggleLeft"),logout:$("#menuLogoutLeft")}
+ ].filter(m=>m.wrap&&m.button&&m.panel);
+ let manualThemeOverride=false;
+ const setMenu=(m,open)=>{m.panel.hidden=!open;m.button.setAttribute("aria-expanded",String(open));m.button.setAttribute("aria-label",open?"Close Noxbot menu":"Open Noxbot menu");m.button.textContent=open?"×":"✣"};
+ menus.forEach(m=>{
+  m.button.addEventListener("click",()=>setMenu(m,m.panel.hidden));
+  m.panel.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setMenu(m,false)));
+  document.addEventListener("click",e=>{if(!e.target.closest("#"+m.wrap.id))setMenu(m,false)});
+  m.theme.addEventListener("click",()=>{manualThemeOverride=true;document.body.classList.toggle("day-mode")});
+  m.logout.addEventListener("click",logout);
+ });
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")menus.forEach(m=>setMenu(m,false))});
+ const tick=()=>{const n=new Date();menus.forEach(m=>{m.clock.textContent=n.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})});if(!manualThemeOverride)document.body.classList.toggle("day-mode",n.getHours()>=7&&n.getHours()<19)};
+ tick();setInterval(tick,1000);
+}
+$("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#refreshCore").addEventListener("click",refreshCore);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();if(token)showApp();
