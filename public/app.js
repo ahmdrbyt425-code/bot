@@ -11,22 +11,54 @@ function escapeHtml(v){return String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","
 async function refreshPaperEngine(){try{const d=await api("/api/multi-token/paper/status");const s=d.state;$("#engineState").textContent=s?.running?"Running":"Paused";$("#paperEngineStatus").textContent=s?.running?"Running · paper only":"Paused · paper only";$("#paperCash").textContent=s?"$"+Number(s.cash_balance_usdc).toFixed(2):"—";$("#paperPosition").textContent=d.position?d.position.token_symbol+" · $"+Number(d.position.invested_usdc).toFixed(2):"No open position";$("#paperEngineMessage").textContent=s?.last_decision||"No paper decisions yet.";const trades=d.trades||[];$("#paperTradeCount").textContent=trades.length;$("#paperTrades").innerHTML=trades.slice(0,6).map(t=>`<div class="signal"><div class="signal-top"><strong>${escapeHtml(t.event_type)} · ${escapeHtml(t.token_symbol)}</strong><span class="muted">${new Date(t.created_at).toLocaleString()}</span></div><div class="muted mt-1">USDC amount: ${Number(t.usdc_amount).toFixed(3)}</div></div>`).join("")||'<div class="muted">No paper events yet.</div>'}catch(e){$("#engineState").textContent="Unavailable";$("#paperEngineStatus").textContent="Database unavailable";$("#paperEngineMessage").textContent=e.message;$("#systemStatus").textContent=e.message}}
 async function paperStart(){try{await api("/api/multi-token/paper/start",{method:"POST",body:"{}"});await refreshPaperEngine()}catch(e){alert(e.message)}}
 async function paperStop(){try{await api("/api/multi-token/paper/stop",{method:"POST",body:"{}"});await refreshPaperEngine()}catch(e){alert(e.message)}}
-function setupNoxbotMenu(){
- const wrap=$("#floatingMenuWrap"),button=$("#floatingMenuButton"),panel=$("#floatingMenuPanel");
- let dayMode=false;
- const setOriginal=(open)=>{if(!panel||!button)return;panel.hidden=!open;button.setAttribute("aria-expanded",String(open));button.setAttribute("aria-label",open?"Close market menu":"Open market menu");button.textContent=open?"×":"✣";};
- if(button&&panel){
-  button.addEventListener("click",()=>setOriginal(panel.hidden));
-  document.addEventListener("click",e=>{if(!e.target.closest("#floatingMenuWrap"))setOriginal(false)});
- }
- document.addEventListener("keydown",e=>{if(e.key==="Escape")setOriginal(false)});
- const themeButton=$("#themeToggle"),themeLabel=$("#themeToggleLabel");
- const applyTheme=()=>{document.body.classList.toggle("day-mode",dayMode);if(themeLabel)themeLabel.textContent=dayMode?"Switch to night mode":"Switch to day mode";if(themeButton)themeButton.setAttribute("aria-pressed",String(dayMode));};
- dayMode=(new Date().getHours()>=7&&new Date().getHours()<19);
- applyTheme();
- if(themeButton)themeButton.addEventListener("click",()=>{dayMode=!dayMode;applyTheme()});
- const updateClock=()=>{$("#noxClock").textContent=new Date().toLocaleTimeString("en-GB",{timeZone:"UTC",hour12:false})+" UTC";};
- updateClock();setInterval(updateClock,1000);
+function setupNoxbotMenu() {
+  const button = document.querySelector("#floatingMenuButton");
+  const panel = document.querySelector("#floatingMenuPanel");
+  const clock = document.querySelector("#noxClock");
+  const setMenu = open => {
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-label", open ? "Close Noxbot menu" : "Open Noxbot menu");
+    button.textContent = open ? "×" : "✣";
+  };
+  button.addEventListener("click", () => setMenu(panel.hidden));
+  panel.querySelectorAll("a").forEach(link => link.addEventListener("click", () => setMenu(false)));
+  document.addEventListener("click", event => {
+    if (!event.target.closest("#floatingMenuWrap")) setMenu(false);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") setMenu(false);
+  });
+  let manualThemeOverride = false;
+  const themeButton = document.querySelector("#themeToggle");
+  const themeLabel = document.querySelector("#themeToggleLabel");
+  const applyTheme = () => {
+    document.body.classList.toggle("day-mode", dayMode);
+    themeLabel.textContent = dayMode ? "Switch to night mode" : "Switch to day mode";
+    themeButton.setAttribute("aria-pressed", String(dayMode));
+  };
+  let dayMode = new Date().getHours() >= 7 && new Date().getHours() < 19;
+  applyTheme();
+  themeButton.addEventListener("click", () => {
+    manualThemeOverride = true;
+    dayMode = !dayMode;
+    applyTheme();
+  });
+  const updateClock = () => {
+    clock.textContent = new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+    if (!manualThemeOverride) {
+      const hour = new Date().getHours();
+      dayMode = hour >= 7 && hour < 19;
+      applyTheme();
+    }
+  };
+  updateClock();
+  setInterval(updateClock, 1000);
+  document.querySelector("#menuLogout").addEventListener("click", () => {
+    localStorage.removeItem("adminToken");
+    token = null;
+    location.reload();
+  });
 }
 
 function renderQuickMarkets(rows){
