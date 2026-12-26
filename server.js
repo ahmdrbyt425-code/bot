@@ -566,7 +566,7 @@ setInterval(async () => {
   } finally {
     multiTokenPaperTickBusy = false;
   }
-}, Math.max(5000, Number(process.env.PAPER_ENGINE_INTERVAL_MS || 15000)));
+}, Math.max(60000, Number(process.env.PAPER_ENGINE_INTERVAL_MS || 60000)));
 
 const port = Number(process.env.PORT || 10000);
 async function boot() {
