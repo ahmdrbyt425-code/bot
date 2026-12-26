@@ -9,7 +9,7 @@ if (!connectionString) {
   console.error("Set DATABASE_URL_UNPOOLED (preferred) or DATABASE_URL before running migrations.");
   process.exit(1);
 }
-const migrations = ["001_multi_token_engine.sql", "002_add_sol_market.sql", "003_remove_ray_token.sql"];
+const migrations = ["001_multi_token_engine.sql", "002_add_sol_market.sql"];
 const sqlFiles = migrations.map(name => fs.readFileSync(path.join(root, "migrations", name), "utf8"));
 const client = new Client({ connectionString });
 try {
