@@ -8,9 +8,9 @@ Every external market-data and swap integration in this application uses Jupiter
 - **Token identity, verification, audit flags, organic score, holders, liquidity and trading statistics:** Jupiter Tokens API V2.
 - **Reference USD prices, price-change percentage and price block ID:** Jupiter Price API V3.
 - **Executable buy/sell quotes and swap transactions:** Jupiter Swap API.
-- **No Raydium integration, no Raydium fallback, and no third-party market-price fallback.** If Jupiter cannot return reliable data or an executable quote, the affected analysis or trade fails closed.
+- **No Raydium API, no Raydium fallback, and no third-party market-price fallback.** Jupiter quote requests explicitly exclude Raydium, Raydium CLMM and Raydium CPMM; returned route plans are checked and blocked if any Raydium-labelled venue appears. If Jupiter cannot return a compliant quote, the trade fails closed.
 
-Jupiter's Swap routing aggregates available Solana liquidity venues internally. The application does not call Raydium APIs or select Raydium as a separate provider.
+The application uses Jupiter as its only market-data and swap provider. The Solana RPC connection is used only for wallet balance/network support, not as a competing price or swap provider.
 
 ## Multi-token Core
 
@@ -32,13 +32,15 @@ Jupiter's Swap routing aggregates available Solana liquidity venues internally. 
 
 Set `JUPITER_API_KEY` in Render. Never put API keys, private keys or seed phrases in GitHub.
 
-## Neon setup
+## Neon setup and price chart
+
+The SOL chart is built from historical snapshots collected from Jupiter Price API V3 and stored in Neon. Jupiter's Price API provides current prices and 24-hour change, not a historical candle series; the dashboard therefore shows a collection message until at least two snapshots exist. History begins accumulating after deployment and is not backfilled with third-party data.
 
 Set:
 - `DATABASE_URL`: pooled Neon connection string.
 - `DATABASE_URL_UNPOOLED`: direct Neon connection string for migrations (optional at runtime).
 
-Apply the schema migration once using the direct connection:
+Render runs the idempotent schema migration before starting the web service. For a manual migration, use the direct connection:
 
 ```bash
 npm install
@@ -53,6 +55,7 @@ DATABASE_URL_UNPOOLED='postgresql://…' npm run db:migrate
 - `MULTI_TOKEN_LIVE_ENABLED=false`
 - `PAPER_INITIAL_USDC=100`
 - `PAPER_ENGINE_INTERVAL_MS=15000`
+- `JUPITER_PRICE_SNAPSHOT_INTERVAL_MS=30000`
 
 All three live gates are independent and must remain closed until the full integration, database accounting, risk controls and test suite are verified. A running paper engine does not execute live swaps.
 
