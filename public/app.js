@@ -131,7 +131,7 @@ async function loadMarket() {
     const el = document.querySelector("#solChange");
     el.textContent = `${change >= 0 ? "+" : ""}${change.toFixed(2)}% 24h`;
     el.className = change >= 0 ? "text-sm mt-1 text-green-400" : "text-sm mt-1 text-red-400";
-    document.querySelector("#marketState").textContent = Math.abs(change) > 5 ? "High volatility" : "Normal volatility";
+    document.querySelector("#marketState").textContent = `Jupiter Price API · ${Math.abs(change) > 5 ? "High volatility" : "Normal volatility"} · ${market.chartHistoryPoints || 0} history points`;
     drawChart(market.prices || []);
   } catch (e) {
     document.querySelector("#marketState").textContent = "Market feed unavailable";
