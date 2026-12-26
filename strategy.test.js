@@ -15,7 +15,7 @@ test("a position closes at the first positive net result after costs", () => {
   assert.ok(Math.abs(netProfitSol(1.002, 1, 0.001) - 0.001) < 1e-12);
   assert.deepEqual(shouldClosePosition({
     netProfit: 0.001,
-    currentPrice: 99,
+    currentPrice: 100,
     entryPrice: 100,
     stopLossPct: 1
   }), { close: true, reason: "net-profit" });
@@ -33,7 +33,7 @@ test("a position remains open while net profit is not positive and stop loss is 
 test("stop loss closes a losing position", () => {
   assert.deepEqual(shouldClosePosition({
     netProfit: -0.02,
-    currentPrice: 102,
+    currentPrice: 98,
     entryPrice: 100,
     stopLossPct: 1
   }), { close: true, reason: "stop-loss" });
