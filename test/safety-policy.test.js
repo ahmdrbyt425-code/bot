@@ -21,3 +21,13 @@ test("the dashboard does not call an undefined market-rendering function", () =>
   assert.doesNotMatch(app, /renderNoxGlobalBubbles/);
   assert.match(app, /refreshMarketChart/);
 });
+
+test("the production server has no private-key loader or transaction broadcaster", () => {
+  assert.doesNotMatch(server, /loadKeypair|sendRawTransaction|SOLANA_PRIVATE_KEY|Keypair/);
+});
+
+test("dashboard contains a real-history chart and no retired RAY asset card", () => {
+  const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /solPriceChart/);
+  assert.doesNotMatch(html, />RAY</);
+});
