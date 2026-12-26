@@ -13,18 +13,15 @@ async function paperStart(){try{await api("/api/multi-token/paper/start",{method
 async function paperStop(){try{await api("/api/multi-token/paper/stop",{method:"POST",body:"{}"});await refreshPaperEngine()}catch(e){alert(e.message)}}
 function setupNoxbotMenu(){
  const wrap=$("#floatingMenuWrap"),button=$("#floatingMenuButton"),panel=$("#floatingMenuPanel");
- let manualThemeOverride=false,dayMode=false;
+ let dayMode=false;
  const setOriginal=(open)=>{if(!panel||!button)return;panel.hidden=!open;button.setAttribute("aria-expanded",String(open));button.setAttribute("aria-label",open?"Close market menu":"Open market menu");button.textContent=open?"×":"✣";};
  if(button&&panel){
   button.addEventListener("click",()=>setOriginal(panel.hidden));
   document.addEventListener("click",e=>{if(!e.target.closest("#floatingMenuWrap"))setOriginal(false)});
  }
  document.addEventListener("keydown",e=>{if(e.key==="Escape")setOriginal(false)});
- const themeButton=$("#themeToggle"),themeLabel=$("#themeToggleLabel");
- const applyTheme=()=>{document.body.classList.toggle("day-mode",dayMode);if(themeLabel)themeLabel.textContent=dayMode?"Switch to night mode":"Switch to day mode";if(themeButton)themeButton.setAttribute("aria-pressed",String(dayMode));};
  dayMode=(new Date().getHours()>=7&&new Date().getHours()<19);
- applyTheme();
- if(themeButton)themeButton.addEventListener("click",()=>{manualThemeOverride=true;dayMode=!dayMode;applyTheme()});
+ document.body.classList.toggle("day-mode",dayMode);
  const updateClock=()=>{$("#noxClock").textContent=new Date().toLocaleTimeString("en-GB",{timeZone:"UTC",hour12:false})+" UTC";};
  updateClock();setInterval(updateClock,1000);
 }
@@ -35,19 +32,4 @@ function renderQuickMarkets(rows){
  if(!host.children.length)host.textContent="Jupiter market data will appear after scan";
 }
 
-function renderNoxGlobalBubbles(rows){
- const host=$("#noxGlobalBubbles");if(!host)return;host.replaceChildren();
- const usable=(rows||[]).filter(x=>x&&x.symbol).slice(0,10);
- if(!usable.length){host.innerHTML='<span class="nox-global-muted">Jupiter scan has not returned assets yet.</span>';return;}
- for(const x of usable){
-  const change=Number(x.priceChange24hPct||0),price=Number(x.priceUsd||0);
-  const bubble=document.createElement("div");bubble.className="nox-global-bubble";
-  const volume=Math.max(0,Number(x.volume24hUsd||0));bubble.style.flexGrow=String(Math.max(1,Math.min(5,Math.log10(volume+1))));
-  const symbol=document.createElement("strong");symbol.textContent=String(x.symbol).toUpperCase();
-  const priceEl=document.createElement("span");priceEl.textContent=price?price.toLocaleString("en-US",{maximumSignificantDigits:7,style:"currency",currency:"USD"}):"Price n/a";
-  const move=document.createElement("em");move.className=change>=0?"up":"down";move.textContent=(change>=0?"+":"")+change.toFixed(2)+"%";
-  bubble.append(symbol,priceEl,move);host.append(bubble);
- }
- $("#noxGlobalBubblesFoot").textContent="Jupiter market scan · 24h change · bubble size reflects reported volume";
-}
-$("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#refreshCore").addEventListener("click",refreshCore);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();if(token)showApp();
+$("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();if(token)showApp();
