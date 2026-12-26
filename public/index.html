@@ -116,9 +116,13 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 <div class="card stat"><div class="stat-label">Paper USDC balance</div><div id="paperCash" class="stat-value">—</div><div class="stat-note">Simulation ledger · not wallet funds</div></div>
 <div class="card stat"><div class="stat-label">Best candidate</div><div id="bestCandidate" class="stat-value">—</div><div class="stat-note">Only after quote-cost filters</div></div>
 </section>
+<section class="card panel" id="sol-market-chart">
+ <div class="panel-head"><div><h2>SOL live price · Jupiter</h2><div class="muted mt-1">Real price snapshots saved to Neon · no generated history</div></div><div><div id="solPrice" class="text-xl font-bold">—</div><div id="solChange" class="muted">—</div></div></div>
+ <canvas id="solPriceChart" aria-label="SOL price history chart"></canvas><div id="chartStatus" class="muted mt-2">Loading Jupiter price history…</div>
+</section>
 <section class="card panel" id="market-intelligence"><div class="panel-head"><div><h2>Market intelligence</h2><div class="muted mt-1">Asset analysis and round-trip quote checks sourced from Jupiter.</div></div><span id="scanState" class="muted">Awaiting scan</span></div>
 <div class="asset-grid">
-<div class="asset"><strong>SOL</strong><span>Wrapped SOL · Solana</span></div><div class="asset"><strong>JUP</strong><span>Jupiter ecosystem</span></div><div class="asset"><strong>BONK</strong><span>Community token</span></div><div class="asset"><strong>ORCA</strong><span>Orca token</span></div><div class="asset"><strong>PUMP</strong><span>Pump ecosystem</span></div><div class="asset"><strong>RAY</strong><span>Token asset only · no Raydium DEX</span></div>
+<div class="asset"><strong>SOL</strong><span>Wrapped SOL · Solana</span></div><div class="asset"><strong>JUP</strong><span>Jupiter ecosystem</span></div><div class="asset"><strong>BONK</strong><span>Community token</span></div><div class="asset"><strong>ORCA</strong><span>Orca token</span></div><div class="asset"><strong>PUMP</strong><span>Pump ecosystem</span></div>
 </div><div id="tokenScan" class="signal-list mt-4"><div class="signal muted">Run a Jupiter scan to load live market analysis.</div></div></section>
 <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
 <div class="card panel xl:col-span-8" id="paper-engine"><div class="panel-head"><div><h2>Paper execution engine</h2><div class="muted mt-1">Jupiter quotes · database persistence · no wallet signing</div></div><span id="paperEngineStatus" class="status-pill">Loading</span></div>
@@ -140,11 +144,11 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
           <span class="market-bubble"><strong>SOL</strong> / USDC</span>
           <span class="market-bubble"><strong>JUP</strong> Jupiter</span>
           <span class="market-bubble"><strong>BONK</strong> Meme</span>
-          <span class="market-bubble"><strong>RAY</strong> Token</span>
+          
         </div>
         <nav class="float-grid">
           <a class="float-link" href="#dashboard"><span>⌂</span><span>Dashboard</span></a>
-          <a class="float-link" href="#market-intelligence"><span>◷</span><span>Market</span></a>
+          <a class="float-link" href="#sol-market-chart"><span>◷</span><span>Market</span></a>
           <a class="float-link" href="#paper-engine"><span>✧</span><span>Noxbot Core</span></a>
           <a class="float-link" href="#paper-engine"><span>⇄</span><span>Paper Engine</span></a>
           <a class="float-link" href="#execution-safety"><span>◇</span><span>Risk &amp; Safety</span></a>
