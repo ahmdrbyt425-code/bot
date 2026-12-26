@@ -32,6 +32,7 @@ function showApp() {
   document.querySelector("#app").classList.remove("hidden");
   refresh();
   loadMarket();
+  refreshPaperEngine();
 }
 
 async function refresh() {
@@ -160,6 +161,34 @@ async function scanTokens() {
   }
 }
 
+async function refreshPaperEngine() {
+  const status = document.querySelector("#paperEngineStatus");
+  try {
+    const data = await api("/api/multi-token/paper/status");
+    const engine = data.state;
+    status.textContent = engine ? (engine.running ? "Running · paper only" : "Stopped · paper only") : "Not initialized";
+    document.querySelector("#paperCash").textContent = engine ? "$" + Number(engine.cash_balance_usdc).toFixed(2) : "--";
+    document.querySelector("#paperPosition").textContent = data.position ? data.position.token_symbol + " · $" + Number(data.position.invested_usdc).toFixed(2) : "None";
+    document.querySelector("#paperEngineMessage").textContent = engine?.last_decision || "No paper decisions yet.";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function startPaperEngineUi() {
+  try {
+    await api("/api/multi-token/paper/start", { method:"POST", body:"{}" });
+    await refreshPaperEngine();
+  } catch (error) { alert(error.message); }
+}
+
+async function stopPaperEngineUi() {
+  try {
+    await api("/api/multi-token/paper/stop", { method:"POST", body:"{}" });
+    await refreshPaperEngine();
+  } catch (error) { alert(error.message); }
+}
+
 function drawChart(prices) {
   const canvas = document.querySelector("#chart");
   const ctx = canvas.getContext("2d");
@@ -194,5 +223,7 @@ document.querySelector("#convert").addEventListener("click", convert);
 document.querySelector("#unlock").addEventListener("click", unlock);
 document.querySelector("#refresh").addEventListener("click", () => { refresh(); loadMarket(); });
 document.querySelector("#scanTokens").addEventListener("click", scanTokens);
+document.querySelector("#paperStart").addEventListener("click", startPaperEngineUi);
+document.querySelector("#paperStop").addEventListener("click", stopPaperEngineUi);
 
 if (token) showApp();
