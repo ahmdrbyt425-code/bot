@@ -69,6 +69,17 @@
             <button id="scanTokens" class="text-sm text-green-400">Scan tokens</button>
           </div>
           <div id="tokenScan" class="text-sm text-gray-400">Run a scan to compare RAY, JUP, BONK, ORCA and PUMP.</div>
+          <div class="border-t border-gray-800 mt-4 pt-4">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div><div class="font-semibold">USDC paper engine</div><div id="paperEngineStatus" class="text-xs text-gray-400">Database status not loaded</div></div>
+              <div class="flex gap-2"><button id="paperStart" class="text-xs rounded-lg bg-green-500 text-black px-3 py-2">Start paper</button><button id="paperStop" class="text-xs rounded-lg border border-red-500 text-red-400 px-3 py-2">Stop</button></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 text-sm">
+              <div><div class="text-gray-500">Cash USDC</div><div id="paperCash" class="font-bold">--</div></div>
+              <div><div class="text-gray-500">Open position</div><div id="paperPosition" class="font-bold">None</div></div>
+            </div>
+            <p id="paperEngineMessage" class="text-xs text-gray-400 mt-3">Paper simulation only. No wallet signing or on-chain swaps.</p>
+          </div>
         </div>
 
         <div class="card rounded-xl p-5">
