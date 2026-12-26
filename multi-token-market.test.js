@@ -95,3 +95,27 @@ test("token sell quote accepts only a positive integer raw amount", async () => 
   } finally { globalThis.fetch = originalFetch; }
   await assert.rejects(getTokenSellQuote({ mint, rawTokenAmount: "12.5" }), /Invalid token amount/);
 });
+
+test("Jupiter 429 activates a global cooldown without retrying or falling back", async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return {
+      ok: false,
+      status: 429,
+      headers: { get: name => name.toLowerCase() === "retry-after" ? "1" : null },
+      text: async () => "Too many requests"
+    };
+  };
+  try {
+    await assert.rejects(
+      getJupiterQuote("inputMint", "outputMint", "1000000", "test-key"),
+      /Jupiter rate limited \(429\)/
+    );
+    await assert.rejects(
+      getJupiterQuote("inputMint", "outputMint", "1000000", "test-key"),
+      /rate-limit cooldown active/
+    );
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
