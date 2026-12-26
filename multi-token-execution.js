@@ -30,6 +30,14 @@ export function assertMultiTokenLiveGates(env = process.env) {
   if (closed.length) throw new Error(`Multi-token live execution locked: ${closed.join(", ")}`);
 }
 
+export function assertJupiterRoutePolicy(quote) {
+  const routeLabels = (quote?.routePlan || []).map(step => String(step.swapInfo?.label || ""));
+  if (routeLabels.some(label => /^raydium/i.test(label))) {
+    throw new Error("Jupiter selected a Raydium liquidity route; trade blocked by policy");
+  }
+  return true;
+}
+
 export function assertSafeSwapQuote(quote, {
   inputMint,
   outputMint,
@@ -142,10 +150,7 @@ export async function executeMultiTokenSwap({
 
   // Jupiter failure is terminal: never route through another provider.
   const quote = await getJupiterQuote(inputMint, outputMint, inputAmountRaw, apiKey, slippageBps);
-  const routeLabels = (quote.routePlan || []).map(step => String(step.swapInfo?.label || ""));
-  if (routeLabels.some(label => /^raydium/i.test(label))) {
-    throw new Error("Jupiter selected a Raydium liquidity route; trade blocked by policy");
-  }
+  assertJupiterRoutePolicy(quote);
   assertSafeSwapQuote(quote, {
     inputMint,
     outputMint,
