@@ -88,6 +88,32 @@ body.day-mode .stat-label,body.day-mode .muted,body.day-mode .sub,body.day-mode 
 body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 @media(max-width:900px){.grid-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){main{padding:16px 12px 120px!important}.grid-stats{gap:9px}.stat{padding:14px;min-height:100px}.stat-value{font-size:21px}.panel{padding:16px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Independent left-side market clock and crypto bubbles */
+.market-float-wrap{position:fixed;z-index:60;left:max(12px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.market-float-button{pointer-events:auto;width:54px;height:54px;border-radius:19px;border:1px solid rgba(96,165,250,.55);background:linear-gradient(145deg,#18334b,#0b1b2b);color:#d8efff;box-shadow:0 8px 32px rgba(0,0,0,.42),0 0 24px rgba(96,165,250,.16);font-size:22px}
+.market-float-button[aria-expanded="true"]{background:linear-gradient(145deg,#245477,#102b40)}
+.market-float-panel{width:min(286px,calc(100vw - 82px));max-height:min(72vh,620px);overflow:auto;padding:14px;border:1px solid rgba(96,165,250,.25);border-radius:20px;background:rgba(7,16,29,.96);box-shadow:0 18px 60px rgba(0,0,0,.55);backdrop-filter:blur(22px);color:#e5f2ff}
+.market-float-panel[hidden]{display:none}
+.market-panel-title{font-size:10px;letter-spacing:.16em;color:#93c5fd;font-weight:800}
+.market-crypto-open{display:flex;justify-content:space-between;align-items:center;margin:10px 0;padding:9px 10px;border:1px solid rgba(72,240,181,.2);border-radius:12px;background:rgba(72,240,181,.07);font-size:11px}
+.market-crypto-open strong{color:#48f0b5}
+.market-session-list{display:grid;gap:6px}
+.market-session{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:9px 10px;border:1px solid rgba(148,163,184,.13);border-radius:11px;background:rgba(255,255,255,.025)}
+.market-session strong{font-size:11px}.market-session time{font-size:11px;color:#cbd5e1;font-variant-numeric:tabular-nums}.market-session small{grid-column:1/-1;color:#94a3b8;font-size:10px}
+.market-session .session-open{color:#48f0b5}.market-session .session-closed{color:#fbbf24}
+.crypto-bubbles-title{font-size:10px;letter-spacing:.14em;color:#93c5fd;font-weight:800;margin:14px 0 8px}
+.crypto-bubbles{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px}
+.crypto-bubble{width:66px;height:66px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid rgba(72,240,181,.25);background:radial-gradient(circle at 32% 25%,rgba(72,240,181,.2),rgba(20,45,58,.88));box-shadow:inset 0 0 18px rgba(72,240,181,.06);text-align:center}
+.crypto-bubble:nth-child(even){border-color:rgba(96,165,250,.32);background:radial-gradient(circle at 32% 25%,rgba(96,165,250,.22),rgba(20,37,59,.9))}
+.crypto-bubble b{font-size:11px}.crypto-bubble span{font-size:9px;color:#cbd5e1;margin-top:3px}
+.crypto-bubble em{font-size:9px;font-style:normal;margin-top:2px}
+body.day-mode .market-float-panel{background:rgba(247,252,255,.97);color:#142333}
+body.day-mode .market-session{background:rgba(15,40,60,.035)}
+body.day-mode .market-session time,body.day-mode .crypto-bubble span{color:#526579}
+body.day-mode .crypto-bubble{background:radial-gradient(circle at 32% 25%,rgba(16,185,129,.15),rgba(225,238,245,.95))}
+@media(max-width:640px){.market-float-button{width:49px;height:49px;border-radius:17px}.market-float-panel{width:min(260px,calc(100vw - 76px));padding:11px}.crypto-bubble{width:58px;height:58px}}
+
 </style></head>
 <body>
 <div id="login" class="min-h-screen flex items-center justify-center p-4">
@@ -124,6 +150,20 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 <div id="systemStatus" class="muted mt-4">Checking database readiness…</div></aside>
 </section>
 </main></div>
+
+<div class="market-float-wrap" id="marketFloatWrap">
+  <section class="market-float-panel" id="marketFloatPanel" hidden aria-label="Global market hours and crypto bubbles">
+    <div class="market-panel-title">GLOBAL MARKET HOURS</div>
+    <div class="market-crypto-open"><span>CRYPTO MARKET</span><strong>● OPEN 24/7</strong></div>
+    <div class="clock-row"><span>YOUR LOCAL TIME</span><strong id="marketLocalClock">--:--:--</strong></div>
+    <div class="market-session-list mt-3" id="marketSessionList"></div>
+    <div class="crypto-bubbles-title">JUPITER CRYPTO BUBBLES</div>
+    <div class="crypto-bubbles" id="cryptoBubbles"><span class="muted">Waiting for Jupiter prices…</span></div>
+    <div class="muted mt-3" style="font-size:9px">Forex session hours shown in each market's local timezone. Crypto trades continuously.</div>
+  </section>
+  <button class="market-float-button" id="marketFloatButton" type="button" aria-expanded="false" aria-controls="marketFloatPanel" aria-label="Open market hours and crypto bubbles">◷</button>
+</div>
+
     <div class="floating-menu-wrap" id="floatingMenuWrap">
       <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot quick menu">
         <div class="clock-row"><span>NOXBOT CONTROL HUB</span><strong id="noxClock">--:--:--</strong></div>
@@ -148,5 +188,4 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
       <button class="float-main" id="floatingMenuButton" type="button" aria-expanded="false" aria-controls="floatingMenuPanel" aria-label="Open Noxbot menu">✣</button>
     </div>
   <script src="/app.js"></script>
-<script src="/app.js"></script>
 </body></html>
