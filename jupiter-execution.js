@@ -5,7 +5,7 @@ const inFlight = new Map();
 
 function assertAmount(amount) {
   const value = String(amount);
-  if (!/^\\d+$/.test(value) || BigInt(value) <= 0n) {
+  if (!/^\d+$/.test(value) || BigInt(value) <= 0n) {
     throw new Error("Amount must be a positive integer in raw token units");
   }
   return value;
