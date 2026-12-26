@@ -21,7 +21,7 @@ services:
       - key: PAPER_INITIAL_USDC
         value: "100"
       - key: PAPER_ENGINE_INTERVAL_MS
-        value: "15000"
+        value: "60000"
       - key: PAPER_STOP_LOSS_PCT
         value: "2"
       - key: PAPER_MIN_PROFIT_PCT
