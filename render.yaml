@@ -3,7 +3,7 @@ services:
     name: solana-trading-bot
     runtime: node
     buildCommand: npm install
-    startCommand: npm run db:migrate && npm start
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
