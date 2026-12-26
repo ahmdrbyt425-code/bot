@@ -5,7 +5,7 @@ const inFlight = new Map();
 
 function assertAmount(amount) {
   const value = String(amount);
-  if (!/^\\d+$/.test(value) || BigInt(value) <= 0n) {
+  if (!/^\d+$/.test(value) || BigInt(value) <= 0n) {
     throw new Error("Amount must be a positive integer in raw token units");
   }
   return value;
@@ -119,7 +119,7 @@ export async function executeJupiterSwap({
       restrictIntermediateTokens: "true"
     });
     const quote = await requestJson(fetchImpl, `${JUPITER_API}/quote?${params}`, { headers });
-    if (!/^\\d+$/.test(String(quote.outAmount || "")) || BigInt(quote.outAmount) <= 0n) {
+    if (!/^\d+$/.test(String(quote.outAmount || "")) || BigInt(quote.outAmount) <= 0n) {
       throw new Error("Jupiter returned an invalid output amount");
     }
 
