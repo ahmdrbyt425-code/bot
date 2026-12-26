@@ -20,14 +20,8 @@ async function readJson(url, options = {}) {
   return response.json();
 }
 
-export function assertMultiTokenLiveGates(env = process.env) {
-  const required = [
-    "LIVE_TRADING_ENABLED",
-    "LIVE_TRADING_RELEASE_APPROVED",
-    "MULTI_TOKEN_LIVE_ENABLED"
-  ];
-  const closed = required.filter(key => env[key] !== "true");
-  if (closed.length) throw new Error(`Multi-token live execution locked: ${closed.join(", ")}`);
+export function assertMultiTokenLiveGates(_env = process.env) {
+  throw new Error("Live execution is disabled in this build. Paper mode only.");
 }
 
 export function assertJupiterRoutePolicy(quote) {
