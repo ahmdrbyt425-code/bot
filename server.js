@@ -277,7 +277,7 @@ async function executeJupiterSwap(inputMint, outputMint, amountUi) {
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, mode: state.mode, paper: state.mode === "paper", multiTokenPaperReady: multiTokenDbStatus.ready, multiTokenPaperReason: multiTokenDbStatus.reason });
+  res.json({ ok: true, mode: "paper", paper: true, liveExecutionEnabled: false, liveRoutesLocked: true, marketDataProvider: "Jupiter", swapProvider: "Jupiter", raydiumEnabled: false, multiTokenPaperReady: multiTokenDbStatus.ready, multiTokenPaperReason: multiTokenDbStatus.reason });
 });
 
 app.post("/api/login", loginRateLimit, (req, res) => {
