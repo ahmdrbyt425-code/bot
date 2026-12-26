@@ -61,10 +61,51 @@ function setupNoxbotMenu() {
   });
 }
 
+
+const GLOBAL_EXCHANGES = [
+ {name:"New York",code:"NYSE · NASDAQ",zone:"America/New_York",open:"09:30",close:"16:00"},
+ {name:"Toronto",code:"TSX",zone:"America/Toronto",open:"09:30",close:"16:00"},
+ {name:"London",code:"LSE",zone:"Europe/London",open:"08:00",close:"16:30"},
+ {name:"Frankfurt",code:"FWB",zone:"Europe/Berlin",open:"09:00",close:"17:30"},
+ {name:"Tokyo",code:"JPX",zone:"Asia/Tokyo",open:"09:00",close:"15:30"},
+ {name:"Hong Kong",code:"HKEX",zone:"Asia/Hong_Kong",open:"09:30",close:"16:00"},
+ {name:"Shanghai",code:"SSE",zone:"Asia/Shanghai",open:"09:30",close:"15:00"},
+ {name:"Singapore",code:"SGX",zone:"Asia/Singapore",open:"09:00",close:"17:00"},
+ {name:"Sydney",code:"ASX",zone:"Australia/Sydney",open:"10:00",close:"16:00"},
+ {name:"Mumbai",code:"NSE",zone:"Asia/Kolkata",open:"09:15",close:"15:30"},
+ {name:"Dubai",code:"DFM",zone:"Asia/Dubai",open:"10:00",close:"14:45"},
+ {name:"Riyadh",code:"Tadawul",zone:"Asia/Riyadh",open:"10:00",close:"15:00"}
+];
+function exchangeLocalParts(zone){
+ const parts=new Intl.DateTimeFormat("en-GB",{timeZone:zone,weekday:"short",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+ const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+ return {weekday:p.weekday,hour:Number(p.hour),minute:Number(p.minute),time:new Intl.DateTimeFormat("en-GB",{timeZone:zone,hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(new Date())};
+}
+function renderExchangeClocks(){
+ const host=document.querySelector("#exchangeClockGrid");if(!host)return;
+ host.innerHTML=GLOBAL_EXCHANGES.map(x=>{
+  const p=exchangeLocalParts(x.zone),now=p.hour*60+p.minute,[oh,om]=x.open.split(":").map(Number),[ch,cm]=x.close.split(":").map(Number);
+  const start=oh*60+om,end=ch*60+cm,weekday=!["Sat","Sun"].includes(p.weekday),open=weekday&&now>=start&&now<end;
+  const next=open?Math.max(0,end-now):now<start&&weekday?start-now:((1440-now)+start);
+  const remain=Math.floor(next/60)+"h "+(next%60)+"m";
+  return '<article class="exchange-clock"><div class="exchange-clock-top"><span>'+x.name+'</span><span class="'+(open?"exchange-open":"exchange-closed")+'">'+(open?"OPEN":"CLOSED")+'</span></div><div class="exchange-clock-time">'+p.time+'</div><div class="exchange-clock-meta">'+x.code+' · '+x.open+'–'+x.close+'</div><div class="exchange-clock-meta">'+(open?"Closes in ":"Opens in ")+remain+'</div></article>';
+ }).join("");
+}
+function setupMarketSideDock(){
+ const button=document.querySelector("#marketSideButton"),panel=document.querySelector("#marketSidePanel"),close=document.querySelector("#marketSideClose");
+ if(!button||!panel)return;
+ const toggle=show=>{panel.hidden=!show;button.setAttribute("aria-expanded",String(show));button.setAttribute("aria-label",show?"Close global market panel":"Open global market bubbles and exchange clock");};
+ button.addEventListener("click",()=>toggle(panel.hidden));
+ close?.addEventListener("click",()=>toggle(false));
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")toggle(false)});
+ document.addEventListener("click",e=>{if(!e.target.closest("#marketSideDock"))toggle(false)});
+ renderExchangeClocks();setInterval(renderExchangeClocks,1000);
+}
+
 function renderQuickMarkets(rows){
  const host=$("#noxQuickMarkets");if(!host)return;host.replaceChildren();
  (rows||[]).slice(0,3).forEach(x=>{const chip=document.createElement("span");chip.className="market-bubble";const name=document.createElement("strong");name.textContent=String(x.symbol||"").toUpperCase();const price=document.createTextNode(x.priceUsd?Number(x.priceUsd).toLocaleString("en-US",{maximumSignificantDigits:5,style:"currency",currency:"USD"}):"Price n/a");chip.append(name,price);host.append(chip)});
  if(!host.children.length)host.textContent="Jupiter market data will appear after scan";
 }
 
-$("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();if(token)showApp();
+$("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();setupMarketSideDock();if(token)showApp();
