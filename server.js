@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import cors from "cors";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +19,16 @@ import { getPaperStatus, startPaperEngine, stopPaperEngine, runPaperTick } from 
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-app.use(cors());
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+  next();
+});
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -28,7 +36,7 @@ const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 
 const adminPass = process.env.ADMIN_PASS || "";
-const liveGateOpen = () => process.env.LIVE_TRADING_ENABLED === "true" && process.env.LIVE_TRADING_RELEASE_APPROVED === "true";
+const liveGateOpen = () => false; // Build-level fail-closed lock: live execution is not enabled in this release.
 const jupiterKey = process.env.JUPITER_API_KEY || "";
 const rpcUrl = process.env.SOLANA_RPC_URL || clusterApiUrl("mainnet-beta");
 const connection = new Connection(rpcUrl, "confirmed");
@@ -92,8 +100,23 @@ function safeEqual(a, b) {
 }
 function auth(req, res, next) {
   const token = req.headers.authorization?.replace(/^Bearer /, "");
-  if (!token || !sessions.has(token)) return res.status(401).json({ error: "Unauthorized" });
+  const expiresAt = token ? sessions.get(token) : null;
+  if (!token || !expiresAt || expiresAt <= Date.now()) {
+    if (token) sessions.delete(token);
+    return res.status(401).json({ error: "Unauthorized or session expired" });
+  }
   next();
+}
+const loginAttempts = new Map();
+function loginRateLimit(req, res, next) {
+  const key = req.ip || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const current = loginAttempts.get(key) || { count: 0, resetAt: now + 15 * 60 * 1000 };
+  if (current.resetAt <= now) { current.count = 0; current.resetAt = now + 15 * 60 * 1000; }
+  current.count += 1;
+  loginAttempts.set(key, current);
+  if (current.count > 8) return res.status(429).json({ error: "Too many login attempts. Try again in 15 minutes." });
+  return next();
 }
 
 function loadKeypair() {
@@ -123,7 +146,7 @@ async function getQuote(inputMint, outputMint, amountUi) {
     restrictIntermediateTokens: "true",
     excludeDexes: "Raydium,Raydium CLMM,Raydium CPMM"
   });
-  const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`, { headers });
+  const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`, { headers, signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error(`Jupiter quote ${response.status}: ${await response.text()}`);
   const quote = await response.json();
   const routeLabels = (quote.routePlan || []).map(step => String(step.swapInfo?.label || ""));
@@ -257,13 +280,13 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, mode: state.mode, paper: state.mode === "paper", multiTokenPaperReady: multiTokenDbStatus.ready, multiTokenPaperReason: multiTokenDbStatus.reason });
 });
 
-app.post("/api/login", (req, res) => {
+app.post("/api/login", loginRateLimit, (req, res) => {
   if (!adminPass) return res.status(503).json({ error: "ADMIN_PASS is not configured" });
   if (!safeEqual(String(req.body.password || ""), adminPass)) {
     return res.status(401).json({ error: "Invalid password" });
   }
   const token = crypto.randomBytes(32).toString("hex");
-  sessions.set(token, Date.now());
+  sessions.set(token, Date.now() + 8 * 60 * 60 * 1000);
   res.json({ token });
 });
 
@@ -284,7 +307,7 @@ app.get("/api/status", auth, (_req, res) => {
 
 app.post("/api/settings", auth, (req, res) => {
   const b = req.body || {};
-  if (b.mode === "live" && (!liveGateOpen() || !state.liveUnlocked)) {
+  if (b.mode === "live") {
     return res.status(403).json({ error: "Live mode requires liveUnlocked=true via the unlock action" });
   }
   const allowed = ["amountUi", "slippageBps", "maxDailyLossPct", "stopLossPct", "maxPositionPct", "maxGasSol", "sessionLimit", "autoConvertToUsdc", "allowEntries", "mode"];
@@ -303,17 +326,8 @@ app.post("/api/settings", auth, (req, res) => {
   res.json({ ok: true, ...state });
 });
 
-app.post("/api/live/unlock", auth, (req, res) => {
-  if (!liveGateOpen()) return res.status(423).json({ error: "Live trading is locked by deployment safety gates" });
-  if (String(req.body.confirmation || "").toUpperCase() !== "ENABLE LIVE TRADING") {
-    return res.status(400).json({ error: 'Type "ENABLE LIVE TRADING" to continue' });
-  }
-  const keypair = loadKeypair();
-  if (!keypair) return res.status(400).json({ error: "SOLANA_PRIVATE_KEY is missing or invalid" });
-  if (!jupiterKey) return res.status(400).json({ error: "JUPITER_API_KEY is missing" });
-  state.liveUnlocked = true;
-  writeState();
-  res.json({ ok: true, wallet: keypair.publicKey.toBase58() });
+app.post("/api/live/unlock", auth, (_req, res) => {
+  return res.status(423).json({ error: "Live trading is disabled in this build. Paper mode only." });
 });
 
 app.post("/api/quote", auth, async (req, res) => {
@@ -329,17 +343,7 @@ app.post("/api/quote", auth, async (req, res) => {
 });
 
 app.post("/api/start", auth, (_req, res) => {
-  if (state.mode === "live" && (!liveGateOpen() || !state.liveUnlocked)) {
-    return res.status(403).json({ error: "Live mode is locked" });
-  }
-  if (state.sessionTrades >= state.sessionLimit) {
-    return res.status(400).json({ error: "Session trade limit reached. Manually convert to USDC." });
-  }
-  state.running = true;
-  if (!state.sessionStartTime) state.sessionStartTime = new Date().toISOString();
-  state.dailyStartBalance = state.mode === "paper" ? state.paperBalance : state.paperBalance;
-  writeState();
-  res.json({ ok: true, running: true });
+  return res.status(410).json({ error: "Legacy single-token engine retired. Use the database-backed multi-token paper engine." });
 });
 
 app.post("/api/stop", auth, (_req, res) => {
@@ -348,223 +352,17 @@ app.post("/api/stop", auth, (_req, res) => {
   res.json({ ok: true, running: false });
 });
 
-app.post("/api/paper/trade", auth, (req, res) => {
-  if (state.mode !== "paper") return res.status(400).json({ error: "Switch to paper mode first" });
-  if (!state.running) return res.status(400).json({ error: "Trading session is stopped" });
-  if (state.sessionTrades >= state.sessionLimit) return res.status(400).json({ error: "Session limit reached" });
-  if (!riskAllowed()) return res.status(400).json({ error: state.lastDecision });
-  const market = latestMarket || { priceUsd: 100, change24hPct: 0 };
-
-  if (!state.position) {
-    const amount = Math.max(
-      0.001,
-      Math.min(Number(req.body.amountUi || state.amountUi), state.paperSol * (state.maxPositionPct / 100))
-    );
-    const opportunity = isEntryOpportunity({
-      change24hPct: market.change24hPct,
-      amountSol: amount,
-      priceUsd: market.priceUsd,
-      lastExitPriceUsd: state.lastExitPriceUsd,
-      networkFeeSol: state.maxGasSol,
-      slippageBps: state.slippageBps
-    });
-    if (!state.allowEntries || !opportunity.enter) {
-      state.lastDecision = opportunity.enter ? "Entries disabled" : "No real entry opportunity after fees and slippage";
-      writeState();
-      return res.status(400).json({ error: state.lastDecision });
-    }
-    state.paperSol = Math.max(0, state.paperSol - amount);
-    state.position = {
-      amount,
-      entryPrice: market.priceUsd,
-      entryTime: new Date().toISOString(),
-      roundTripCost: opportunity.roundTripCost
-    };
-    state.sessionTrades += 1;
-    state.totalTrades += 1;
-    state.lastDecision = "Paper position opened; waiting for positive net profit";
-    const trade = {
-      id: crypto.randomUUID(),
-      time: new Date().toISOString(),
-      mode: "paper",
-      pair: "SOL-USDC",
-      amount,
-      resultAmount: null,
-      profit: null,
-      changeBps: 0,
-      priceUsd: market.priceUsd,
-      source: market.source || "derived"
-    };
-    state.trades.unshift(trade);
-  } else {
-    const position = state.position;
-    const changeBps = Math.max(-80, Math.min(80, Math.round(market.change24hPct * 8)));
-    const resultAmount = position.amount * (1 + changeBps / 10000);
-    const netProfit = netProfitSol(resultAmount, position.amount, position.roundTripCost);
-    const close = shouldClosePosition({
-      netProfit,
-      currentPrice: market.priceUsd,
-      entryPrice: position.entryPrice,
-      stopLossPct: state.stopLossPct
-    });
-    if (!close.close) {
-      state.lastDecision = "Paper position held: net profit is not positive and stop loss is clear";
-      writeState();
-      return res.json({ ok: true, trade: null, decision: state.lastDecision });
-    }
-    state.paperSol += resultAmount;
-    state.paperUsdc += netProfit * market.priceUsd;
-    state.paperBalance = state.paperUsdc + state.paperSol * market.priceUsd;
-    state.lastExitPriceUsd = market.priceUsd;
-    state.lastDecision = close.reason === "stop-loss"
-      ? "Paper stop-loss closed the position"
-      : "Paper position closed at positive net profit";
-    const trade = {
-      id: crypto.randomUUID(),
-      time: new Date().toISOString(),
-      mode: "paper",
-      pair: "SOL-USDC",
-      amount: position.amount,
-      resultAmount,
-      profit: netProfit * market.priceUsd,
-      changeBps,
-      priceUsd: market.priceUsd,
-      source: market.source || "derived"
-    };
-    state.trades.unshift(trade);
-    state.position = null;
-  }
-  state.trades = state.trades.slice(0, 500);
-  writeState();
-  res.json({ ok: true, trade });
+app.post("/api/paper/trade", auth, (_req, res) => {
+  return res.status(410).json({ error: "Legacy synthetic paper trading retired. Use the Jupiter-quote-backed paper engine." });
 });
 
-app.post("/api/live/swap", auth, async (req, res) => {
-  if (!liveGateOpen() || state.mode !== "live" || !state.liveUnlocked) {
-    return res.status(403).json({ error: "Live trading is not unlocked" });
-  }
-  if (!state.running) return res.status(400).json({ error: "Trading session is stopped" });
-  if (state.sessionTrades >= state.sessionLimit) return res.status(400).json({ error: "Session limit reached" });
-  try {
-    const market = latestMarket || await fetchLatestMarket();
-    if (!state.position) {
-      const amount = Number(req.body.amountUi || state.amountUi);
-      const opportunity = isEntryOpportunity({
-        change24hPct: market?.change24hPct || 0,
-        amountSol: amount,
-        priceUsd: market?.priceUsd || 0,
-        lastExitPriceUsd: state.lastExitPriceUsd,
-        networkFeeSol: state.maxGasSol,
-        slippageBps: state.slippageBps
-      });
-      if (!state.allowEntries || !opportunity.enter) {
-        throw new Error(opportunity.enter ? "Live entries disabled" : "No real entry opportunity after fees and slippage");
-      }
-      const { quote } = await getQuote(SOL_MINT, USDC_MINT, amount);
-      const signature = await executeJupiterSwap(SOL_MINT, USDC_MINT, amount);
-      state.position = {
-        amount,
-        entryUsdc: Number(quote.outAmount) / 1e6,
-        entryPrice: market?.priceUsd || Number(quote.outAmount) / 1e6,
-        entryTime: new Date().toISOString(),
-        roundTripCost: opportunity.roundTripCost
-      };
-      state.sessionTrades += 1;
-      state.totalTrades += 1;
-      state.trades.unshift({
-        id: crypto.randomUUID(), time: new Date().toISOString(), mode: "live",
-        pair: "SOL-USDC", amount, signature, profit: null
-      });
-      state.lastDecision = `Live position opened: ${signature}`;
-    } else {
-      const position = state.position;
-      const { quote } = await getQuote(USDC_MINT, SOL_MINT, position.entryUsdc);
-      const outAmount = Number(quote.outAmount) / 1e9;
-      const netProfit = netProfitSol(outAmount, position.amount, position.roundTripCost);
-      const close = shouldClosePosition({
-        netProfit,
-        currentPrice: market?.priceUsd || position.entryPrice,
-        entryPrice: position.entryPrice,
-        stopLossPct: state.stopLossPct
-      });
-      if (!close.close) throw new Error("No positive net profit and stop loss is clear");
-      const signature = await executeJupiterSwap(USDC_MINT, SOL_MINT, position.entryUsdc);
-      state.lastExitPriceUsd = market?.priceUsd || position.entryPrice;
-      state.trades.unshift({
-        id: crypto.randomUUID(), time: new Date().toISOString(), mode: "live",
-        pair: "USDC-SOL", amount: position.entryUsdc, signature, profit: netProfit
-      });
-      state.lastDecision = close.reason === "stop-loss"
-        ? `Live stop-loss closed: ${signature}`
-        : `Live net-profit closed: ${signature}`;
-      state.position = null;
-    }
-    state.trades = state.trades.slice(0, 500);
-    if (state.sessionTrades >= state.sessionLimit) state.running = false;
-    writeState();
-    res.json({ ok: true, position: state.position, trades: state.trades.slice(0, 1) });
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
+app.post("/api/live/swap", auth, (_req, res) => {
+  return res.status(423).json({ error: "Live swaps are disabled in this build." });
 });
 
-app.post("/api/convert-usdc", auth, async (req, res) => {
-  if (state.mode !== "live") {
-    state.running = false;
-    state.sessionTrades = 0;
-    state.sessionStartTime = null;
-    state.lastDecision = "Paper session settled; no real funds moved";
-    writeState();
-    return res.json({ ok: true, mode: "paper", note: "Paper session ended; no real funds moved." });
-  }
-  if (!liveGateOpen() || !state.liveUnlocked) return res.status(403).json({ error: "Live mode is locked" });
-
-  const keypair = loadKeypair();
-  if (!keypair) return res.status(400).json({ error: "SOLANA_PRIVATE_KEY is missing" });
-  const inputMint = req.body.inputMint || SOL_MINT;
-  const amountUi = req.body.amountUi;
-
-  try {
-    if (!amountUi) throw new Error("amountUi is required for a manual conversion");
-    const { quote } = await getQuote(inputMint, USDC_MINT, amountUi);
-    const headers = { "Content-Type": "application/json" };
-    if (jupiterKey) headers["x-api-key"] = jupiterKey;
-    const swapResponse = await fetch("https://api.jup.ag/swap/v1/swap", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        quoteResponse: quote,
-        userPublicKey: keypair.publicKey.toBase58(),
-        wrapAndUnwrapSol: true,
-        dynamicComputeUnitLimit: true,
-        dynamicSlippage: true
-      })
-    });
-    if (!swapResponse.ok) throw new Error(`Jupiter swap ${swapResponse.status}: ${await swapResponse.text()}`);
-    const swap = await swapResponse.json();
-    const txBytes = Buffer.from(swap.swapTransaction, "base64");
-    let signedBytes;
-    try {
-      const tx = VersionedTransaction.deserialize(txBytes);
-      tx.sign([keypair]);
-      signedBytes = tx.serialize();
-    } catch {
-      const tx = Transaction.from(txBytes);
-      tx.sign(keypair);
-      signedBytes = tx.serialize();
-    }
-    const signature = await connection.sendRawTransaction(signedBytes, { skipPreflight: false, maxRetries: 2 });
-    await connection.confirmTransaction(signature, "confirmed");
-    state.running = false;
-    state.sessionTrades = 0;
-    state.sessionStartTime = null;
-    writeState();
-    res.json({ ok: true, signature, sessionTradesReset: true });
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
+app.post("/api/convert-usdc", auth, (_req, res) => {
+  return res.status(410).json({ error: "Legacy conversion route retired. No live transactions are enabled." });
 });
-
 
 app.get("/api/multi-token/paper/status", auth, async (_req, res) => {
   if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
