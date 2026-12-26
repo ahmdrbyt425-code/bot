@@ -66,13 +66,16 @@ test("token decimals, identity and price are sourced from Jupiter", async () => 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("token market rejects a Jupiter mint-symbol mismatch", async () => {
+test("token market rejects a Jupiter mint-symbol mismatch without issuing a price request", async () => {
   const mint = "11111111111111111111111111111111";
-  globalThis.fetch = async () => ({ ok: true, json: async () => [{
-    id: mint, symbol: "FAKE", decimals: 6, isVerified: true
-  }] });
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return { ok: true, json: async () => [{ id: mint, symbol: "FAKE", decimals: 6, isVerified: true }] };
+  };
   try {
     await assert.rejects(getTokenMarket("JUP", mint), /did not match configured JUP mint/);
+    assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
 
