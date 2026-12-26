@@ -33,6 +33,7 @@ function showApp() {
   refresh();
   loadMarket();
   refreshPaperEngine();
+  setInterval(refreshPaperEngine, 15000);
 }
 
 async function refresh() {
@@ -147,7 +148,7 @@ async function scanTokens() {
     target.innerHTML = result.analyses.map(item => {
       const status = item.eligible ? "Eligible for paper evaluation" : (item.reason || "Not eligible");
       const detail = item.eligible
-        ? `Net edge: ${Number(item.netEdgePct).toFixed(3)}% · 1h momentum: ${Number(item.momentum1hPct).toFixed(3)}% · impact: ${Number(item.impactPct).toFixed(3)}%`
+        ? `Historical signal after quote costs (not a forecast): ${Number(item.signalAfterCostsPct).toFixed(3)}% · 1h momentum: ${Number(item.momentum1hPct).toFixed(3)}% · impact: ${Number(item.impactPct).toFixed(3)}%`
         : "";
       return `<div class="border-t border-gray-800 py-2"><div class="flex justify-between"><strong>${item.symbol}</strong><span class="${item.eligible ? "text-green-400" : "text-gray-400"}">${escapeHtml(status)}</span></div><div class="text-xs text-gray-400 mt-1">${escapeHtml(detail || item.reason || "")}</div></div>`;
     }).join("");
