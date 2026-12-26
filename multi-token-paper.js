@@ -120,7 +120,13 @@ export async function runPaperTick({ pool, apiKey, scanMarket, quoteRoundTrip, q
       });
       if (!decision.close) {
         // Keep Jupiter market snapshots fresh while an existing paper position is held.
-        try { await scanMarket({ apiKey, usdcProbe: 1 }); } catch {}
+        try {
+          const marketScan = await scanMarket({ apiKey, usdcProbe: 1 });
+          await client.query(
+            "INSERT INTO public.multi_token_decisions (selected_symbol,action,decision_payload) VALUES ($1,'market-scan',$2::jsonb)",
+            [marketScan.bestOpportunity?.symbol || null, JSON.stringify(marketScan)]
+          );
+        } catch {}
         await client.query(
           "UPDATE public.multi_token_engine_state SET last_decision = $2, last_tick_at = now(), updated_at = now() WHERE engine_id = $1",
           [ENGINE_ID, `Holding ${position.token_symbol}: current quoted exit is below take-profit and above stop-loss thresholds`]
