@@ -97,7 +97,7 @@ function auth(req, res, next) {
 }
 
 function loadKeypair() {
-  const raw = process.env.SOLANA_PRIVATE_KEY || "";
+  const raw = process.env.SOLANA_PRIVATE_KEY || process.env.PRIVATE_KEY || "";
   if (!raw) return null;
   try {
     let secret;
