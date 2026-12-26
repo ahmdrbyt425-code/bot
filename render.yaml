@@ -18,6 +18,8 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
       - key: PAPER_INITIAL_USDC
         value: "100"
       - key: PAPER_ENGINE_INTERVAL_MS
