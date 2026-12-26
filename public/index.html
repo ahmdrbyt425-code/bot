@@ -39,33 +39,7 @@
     input,select{color:#edf5ff!important;background:rgba(5,10,19,.8)!important;border-color:var(--line)!important}
     .text-green-400{color:var(--mint)!important}
     .floating-menu-wrap{position:fixed;z-index:60;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none}
-    .floating-menu-left-copy{left:max(18px,env(safe-area-inset-left));right:auto;transform:none;align-items:flex-start}
-    .floating-menu-left-copy{display:none!important}
-    .nox-home-global-menu{position:fixed;z-index:6000;left:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;direction:ltr}
-    .nox-global-menu-button{width:52px;height:62px;padding:0;border:1px solid rgba(75,154,192,.9);border-left:0;border-radius:0 14px 14px 0;background:linear-gradient(160deg,#123b59,#07192a);color:#e9faff;font-size:23px;box-shadow:0 0 18px rgba(34,211,238,.38),0 10px 28px #0007;cursor:pointer}
-    .nox-home-global-menu-panel{display:grid;gap:7px;width:min(360px,calc(100vw - 68px));max-height:min(84vh,780px);overflow:auto;padding:10px;border:1px solid rgba(125,211,252,.45);border-radius:16px;background:rgba(5,17,32,.96);color:#e8f7ff;box-shadow:0 18px 45px #000b;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-    .nox-home-global-menu-panel[hidden]{display:none}
-    .nox-global-menu-brand{display:flex;align-items:baseline;justify-content:space-between;padding:5px 8px 9px;border-bottom:1px solid rgba(125,211,252,.18)}
-    .nox-global-menu-brand strong{color:#67e8f9;letter-spacing:2px}.nox-global-menu-brand span,.nox-global-muted{color:#91a9bf;font-size:10px}
-    .nox-global-link{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;background:#122b43;color:#e8f7ff;text-decoration:none;font-weight:750;font-size:13px}
-    .nox-global-link:hover{background:#1a4967}.nox-global-link span{width:22px;text-align:center;font-size:16px}
-    .nox-global-session{display:grid;gap:4px;padding:9px 11px;border:1px solid rgba(56,189,248,.2);border-radius:10px;background:#0b2136;font-size:11px}
-    .nox-global-session strong{color:#fbbf24}.nox-global-language{display:grid;gap:6px;padding:8px 10px;color:#9edcff;font-size:11px}
-    .nox-global-language select{width:100%;padding:9px;border-radius:9px;border:1px solid rgba(125,211,252,.25);background:#102b43;color:#e8f7ff}
-    .nox-global-tool{display:grid;gap:8px;padding:10px;border:1px solid rgba(56,189,248,.22);border-radius:13px;background:rgba(8,24,42,.82)}
-    .nox-global-tool h4{margin:0;color:#9edcff;font-size:12px}.nox-global-clock{text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
-    .nox-global-sessions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-    .nox-global-session-chip{display:flex;justify-content:space-between;gap:4px;padding:7px;border-radius:8px;background:#102b43;font-size:10px}
-    .nox-global-session-chip.open b{color:#86efac}.nox-global-session-chip.closed b{color:#fda4af}
-    .nox-global-tool small{color:#91a9bf;font-size:9px;line-height:1.5}
-    .nox-global-bubbles{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-    .nox-global-bubble{display:grid;gap:3px;min-width:82px;flex:1;padding:8px;border:1px solid rgba(56,189,248,.2);border-radius:11px;background:radial-gradient(circle at 20% 10%,rgba(56,189,248,.2),rgba(12,32,53,.95));font-size:10px}
-    .nox-global-bubble strong{font-size:11px}.nox-global-bubble em{font-style:normal;font-weight:800}.nox-global-bubble .up{color:#86efac}.nox-global-bubble .down{color:#fda4af}
-    .nox-global-owner-lock{padding:9px;border-radius:9px;background:rgba(251,191,36,.08);color:#fcd34d;font-size:10px}
-    .nox-global-logout{padding:10px;border:1px solid rgba(248,113,113,.25);border-radius:9px;background:rgba(127,29,29,.18);color:#fecaca;font-weight:750}
-    body.day-mode .nox-home-global-menu-panel{background:rgba(247,252,255,.97);color:#142333}
-    body.day-mode .nox-global-link,body.day-mode .nox-global-language select,body.day-mode .nox-global-session-chip{background:#e7f1f7;color:#142333}
-    @media(max-width:600px){.nox-global-menu-button{width:48px;height:58px}.nox-home-global-menu-panel{width:min(310px,calc(100vw - 60px));max-height:82vh}}
+
     .floating-menu-panel{width:min( min(92vw,430px),430px);padding:16px;border:1px solid rgba(72,240,181,.22);border-radius:24px;background:rgba(8,15,27,.94);box-shadow:0 22px 80px rgba(0,0,0,.55),0 0 35px rgba(72,240,181,.08);backdrop-filter:blur(24px);pointer-events:auto;transform-origin:bottom center;animation:menuIn .18s ease}
     .floating-menu-panel[hidden]{display:none}
     @keyframes menuIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
@@ -156,66 +130,16 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 </main></div>
 
     <div class="floating-menu-wrap" id="floatingMenuWrap">
-      <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot quick menu">
-        <div class="clock-row"><span>NOXBOT CONTROL HUB</span><strong id="noxClock">--:--:--</strong></div>
-        <div class="market-bubbles" aria-label="Tracked markets">
-          <span class="market-bubble"><strong>SOL</strong>/ USDC</span>
-          <span class="market-bubble"><strong>JUP</strong> Jupiter</span>
-          <span class="market-bubble"><strong>BONK</strong> Meme</span>
-          <span class="market-bubble"><strong>RAY</strong> Token</span>
+      <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot market menu">
+        <div class="clock-row"><span>JUPITER MARKET · UTC</span><strong id="noxClock">--:--:--</strong></div>
+        <div class="market-bubbles" id="noxQuickMarkets" aria-label="Jupiter tracked markets">
+          <span class="market-bubble"><strong>SOL</strong> Loading</span>
+          <span class="market-bubble"><strong>JUP</strong> Loading</span>
+          <span class="market-bubble"><strong>BONK</strong> Loading</span>
         </div>
-        <nav class="float-grid">
-          <a class="float-link" href="#dashboard"><span>⌂</span><span>Dashboard</span></a>
-          <a class="float-link" href="#market"><span>◷</span><span>Market</span></a>
-          <a class="float-link" href="#core"><span>✧</span><span>Noxbot Core</span></a>
-          <a class="float-link" href="#legacy"><span>⇄</span><span>SOL Engine</span></a>
-          <a class="float-link" href="#risk"><span>◇</span><span>Risk controls</span></a>
-          <a class="float-link" href="#settlement"><span>⇧</span><span>Settlement</span></a>
-          <a class="float-link" href="#live-access"><span>⌑</span><span>Live access</span></a>
-          <button class="float-link" id="themeToggle" type="button"><span>☼</span><span>Day / Night</span></button>
-          <button class="float-link" id="menuLogout" type="button"><span>↪</span><span>Log out</span></button>
-        </nav>
+        <button class="float-link" id="themeToggle" type="button"><span>☼</span><span id="themeToggleLabel">Switch day / night</span></button>
       </section>
       <button class="float-main" id="floatingMenuButton" type="button" aria-expanded="false" aria-controls="floatingMenuPanel" aria-label="Open Noxbot menu">✣</button>
     </div>
-    <aside class="nox-home-global-menu" id="noxGlobalMenuLeft" aria-label="Noxbot main navigation">
-      <button class="nox-global-menu-button" id="noxGlobalMenuButtonLeft" type="button" aria-label="Open navigation menu" aria-expanded="false">☰</button>
-      <nav class="nox-home-global-menu-panel" id="noxGlobalMenuPanelLeft" aria-label="Main navigation" hidden>
-        <div class="nox-global-menu-brand"><strong>NOXBOT</strong><span>Trading workspace</span></div>
-        <a href="/" class="nox-global-link"><span>⌂</span> Home / Dashboard</a>
-        <a href="/community" class="nox-global-link"><span>🌐</span> Public live room</a>
-        <a href="/account" class="nox-global-link"><span>👤</span> Customer area</a>
-        <a href="/collective" class="nox-global-link"><span>🔗</span> Connect wallet</a>
-        <a href="/owner" class="nox-global-link"><span>🛡️</span> Owner page</a>
-        <div class="nox-global-session" id="noxGlobalSession">
-          <span id="noxGlobalSessionLabel">Operator access</span>
-          <strong id="noxGlobalSessionState">Login required</strong>
-        </div>
-        <label class="nox-global-language">🌐 Language
-          <select id="noxGlobalLanguage" aria-label="Language">
-            <option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option>
-            <option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option>
-            <option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option>
-            <option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option>
-            <option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option>
-            <option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option>
-            <option value="id">🇮🇩 Bahasa Indonesia</option>
-          </select>
-        </label>
-        <section class="nox-global-tool">
-          <h4>🕒 Global market hours · UTC</h4>
-          <strong class="nox-global-clock" id="noxGlobalClock">--:--:-- UTC</strong>
-          <div class="nox-global-sessions" id="noxGlobalSessions"></div>
-          <small>Indicative sessions; schedules may vary on holidays and daylight-saving changes.</small>
-        </section>
-        <section class="nox-global-tool">
-          <h4>🫧 Crypto market bubbles · 24h</h4>
-          <div class="nox-global-bubbles" id="noxGlobalBubbles"><span class="nox-global-muted">Run a Jupiter scan to load prices.</span></div>
-          <small id="noxGlobalBubblesFoot">Market data is sourced from Jupiter scan results.</small>
-        </section>
-        <div class="nox-global-owner-lock">🔒 Owner controls remain protected by the owner login.</div>
-        <button class="nox-global-logout" id="noxGlobalLogout" type="button">↪ Log out</button>
-      </nav>
-    </aside>
   <script src="/app.js"></script>
 </body></html>
