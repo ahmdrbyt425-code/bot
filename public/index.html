@@ -105,7 +105,7 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 <div><span class="text-green-400 font-bold">NOX</span><span class="text-gray-400">BOT · JUPITER INTELLIGENCE</span></div>
 <div class="flex items-center gap-3"><span class="status-pill">PAPER · SAFE MODE</span><button id="logout" class="text-gray-400 hover:text-white">Logout</button></div>
 </header>
-<main>
+<main id="dashboard">
 <section class="topline"><div><div class="eyebrow">MULTI-ASSET AUTONOMOUS ANALYSIS</div><h1>Noxbot Core</h1><div class="sub">One market-data source. One execution provider. Jupiter only.</div></div><div class="controls"><button id="scanTokens" class="action">Refresh Jupiter scan</button></div></section>
 <section class="grid-stats">
 <div class="card stat"><div class="stat-label">Core engine</div><div id="engineState" class="stat-value">Checking…</div><div class="stat-note">Database-backed paper engine</div></div>
@@ -113,31 +113,42 @@ body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
 <div class="card stat"><div class="stat-label">Paper USDC balance</div><div id="paperCash" class="stat-value">—</div><div class="stat-note">Simulation ledger · not wallet funds</div></div>
 <div class="card stat"><div class="stat-label">Best candidate</div><div id="bestCandidate" class="stat-value">—</div><div class="stat-note">Only after quote-cost filters</div></div>
 </section>
-<section class="card panel"><div class="panel-head"><div><h2>Market intelligence</h2><div class="muted mt-1">Asset analysis and round-trip quote checks sourced from Jupiter.</div></div><span id="scanState" class="muted">Awaiting scan</span></div>
+<section class="card panel" id="market-intelligence"><div class="panel-head"><div><h2>Market intelligence</h2><div class="muted mt-1">Asset analysis and round-trip quote checks sourced from Jupiter.</div></div><span id="scanState" class="muted">Awaiting scan</span></div>
 <div class="asset-grid">
 <div class="asset"><strong>SOL</strong><span>Wrapped SOL · Solana</span></div><div class="asset"><strong>JUP</strong><span>Jupiter ecosystem</span></div><div class="asset"><strong>BONK</strong><span>Community token</span></div><div class="asset"><strong>ORCA</strong><span>Orca token</span></div><div class="asset"><strong>PUMP</strong><span>Pump ecosystem</span></div><div class="asset"><strong>RAY</strong><span>Token asset only · no Raydium DEX</span></div>
 </div><div id="tokenScan" class="signal-list mt-4"><div class="signal muted">Run a Jupiter scan to load live market analysis.</div></div></section>
 <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
-<div class="card panel xl:col-span-8"><div class="panel-head"><div><h2>Paper execution engine</h2><div class="muted mt-1">Jupiter quotes · database persistence · no wallet signing</div></div><span id="paperEngineStatus" class="status-pill">Loading</span></div>
+<div class="card panel xl:col-span-8" id="paper-engine"><div class="panel-head"><div><h2>Paper execution engine</h2><div class="muted mt-1">Jupiter quotes · database persistence · no wallet signing</div></div><span id="paperEngineStatus" class="status-pill">Loading</span></div>
 <div class="grid grid-cols-2 gap-4 mb-4"><div><div class="muted">Open position</div><div id="paperPosition" class="text-xl font-bold mt-2">—</div></div><div><div class="muted">Recent paper events</div><div id="paperTradeCount" class="text-xl font-bold mt-2">0</div></div></div>
 <div class="controls"><button id="paperStart" class="action">Start paper engine</button><button id="paperStop" class="action secondary">Pause paper engine</button></div>
 <p id="paperEngineMessage" class="muted mt-4">No paper decisions loaded.</p><div id="paperTrades" class="signal-list mt-3"></div>
 </div>
-<aside class="card panel xl:col-span-4"><div class="panel-head"><h2>Execution & safety</h2><span class="status-pill">LIVE LOCKED</span></div>
+<aside class="card panel xl:col-span-4" id="execution-safety"><div class="panel-head"><h2>Execution & safety</h2><span class="status-pill">LIVE LOCKED</span></div>
 <div class="signal-list"><div class="signal"><strong>Market data</strong><div class="muted mt-1">Jupiter APIs only</div></div><div class="signal"><strong>Swap routing</strong><div class="muted mt-1">Jupiter only · Raydium excluded</div></div><div class="signal"><strong>Real transactions</strong><div class="warn mt-1 text-sm">Disabled by deployment safety gates</div></div><div class="signal"><strong>Funds required for paper tests</strong><div class="muted mt-1">No wallet deposit required</div></div></div>
 <div id="systemStatus" class="muted mt-4">Checking database readiness…</div></aside>
 </section>
 </main></div>
 
     <div class="floating-menu-wrap" id="floatingMenuWrap">
-      <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot market menu">
-        <div class="clock-row"><span>JUPITER MARKET · UTC</span><strong id="noxClock">--:--:--</strong></div>
-        <div class="market-bubbles" id="noxQuickMarkets" aria-label="Jupiter tracked markets">
-          <span class="market-bubble"><strong>SOL</strong> Loading</span>
-          <span class="market-bubble"><strong>JUP</strong> Loading</span>
-          <span class="market-bubble"><strong>BONK</strong> Loading</span>
+      <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot quick menu">
+        <div class="clock-row"><span>NOXBOT CONTROL HUB</span><strong id="noxClock">--:--:--</strong></div>
+        <div class="market-bubbles" id="noxQuickMarkets" aria-label="Tracked markets">
+          <span class="market-bubble"><strong>SOL</strong> / USDC</span>
+          <span class="market-bubble"><strong>JUP</strong> Jupiter</span>
+          <span class="market-bubble"><strong>BONK</strong> Meme</span>
+          <span class="market-bubble"><strong>RAY</strong> Token</span>
         </div>
-        <button class="float-link" id="themeToggle" type="button"><span>☼</span><span id="themeToggleLabel">Switch day / night</span></button>
+        <nav class="float-grid">
+          <a class="float-link" href="#dashboard"><span>⌂</span><span>Dashboard</span></a>
+          <a class="float-link" href="#market-intelligence"><span>◷</span><span>Market</span></a>
+          <a class="float-link" href="#paper-engine"><span>✧</span><span>Noxbot Core</span></a>
+          <a class="float-link" href="#paper-engine"><span>⇄</span><span>Paper Engine</span></a>
+          <a class="float-link" href="#execution-safety"><span>◇</span><span>Risk &amp; Safety</span></a>
+          <a class="float-link" href="#paper-engine"><span>⇧</span><span>Paper History</span></a>
+          <a class="float-link" href="#execution-safety"><span>⌑</span><span>Live access status</span></a>
+          <button class="float-link" id="themeToggle" type="button" aria-pressed="false"><span>☼</span><span id="themeToggleLabel">Day / Night</span></button>
+          <button class="float-link" id="menuLogout" type="button"><span>↪</span><span>Log out</span></button>
+        </nav>
       </section>
       <button class="float-main" id="floatingMenuButton" type="button" aria-expanded="false" aria-controls="floatingMenuPanel" aria-label="Open Noxbot menu">✣</button>
     </div>
