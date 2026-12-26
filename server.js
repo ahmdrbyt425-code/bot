@@ -14,6 +14,7 @@ import {
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { estimateRoundTripCostSol, isEntryOpportunity, netProfitSol, shouldClosePosition } from "./strategy.js";
+import { scanMultiTokenMarket } from "./multi-token-market.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -25,6 +26,7 @@ const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 
 const adminPass = process.env.ADMIN_PASS || "";
+const liveGateOpen = () => process.env.LIVE_TRADING_ENABLED === "true" && process.env.LIVE_TRADING_RELEASE_APPROVED === "true";
 const jupiterKey = process.env.JUPITER_API_KEY || "";
 const rpcUrl = process.env.SOLANA_RPC_URL || clusterApiUrl("mainnet-beta");
 const connection = new Connection(rpcUrl, "confirmed");
@@ -293,7 +295,7 @@ app.get("/api/status", auth, (_req, res) => {
 
 app.post("/api/settings", auth, (req, res) => {
   const b = req.body || {};
-  if (b.mode === "live" && !state.liveUnlocked) {
+  if (b.mode === "live" && (!liveGateOpen() || !state.liveUnlocked)) {
     return res.status(403).json({ error: "Live mode requires liveUnlocked=true via the unlock action" });
   }
   const allowed = ["amountUi", "slippageBps", "maxDailyLossPct", "stopLossPct", "maxPositionPct", "maxGasSol", "sessionLimit", "autoConvertToUsdc", "allowEntries", "mode"];
@@ -313,6 +315,7 @@ app.post("/api/settings", auth, (req, res) => {
 });
 
 app.post("/api/live/unlock", auth, (req, res) => {
+  if (!liveGateOpen()) return res.status(423).json({ error: "Live trading is locked by deployment safety gates" });
   if (String(req.body.confirmation || "").toUpperCase() !== "ENABLE LIVE TRADING") {
     return res.status(400).json({ error: 'Type "ENABLE LIVE TRADING" to continue' });
   }
@@ -337,7 +340,7 @@ app.post("/api/quote", auth, async (req, res) => {
 });
 
 app.post("/api/start", auth, (_req, res) => {
-  if (state.mode === "live" && !state.liveUnlocked) {
+  if (state.mode === "live" && (!liveGateOpen() || !state.liveUnlocked)) {
     return res.status(403).json({ error: "Live mode is locked" });
   }
   if (state.sessionTrades >= state.sessionLimit) {
@@ -448,7 +451,7 @@ app.post("/api/paper/trade", auth, (req, res) => {
 });
 
 app.post("/api/live/swap", auth, async (req, res) => {
-  if (state.mode !== "live" || !state.liveUnlocked) {
+  if (!liveGateOpen() || state.mode !== "live" || !state.liveUnlocked) {
     return res.status(403).json({ error: "Live trading is not unlocked" });
   }
   if (!state.running) return res.status(400).json({ error: "Trading session is stopped" });
@@ -525,7 +528,7 @@ app.post("/api/convert-usdc", auth, async (req, res) => {
     writeState();
     return res.json({ ok: true, mode: "paper", note: "Paper session ended; no real funds moved." });
   }
-  if (!state.liveUnlocked) return res.status(403).json({ error: "Live mode is locked" });
+  if (!liveGateOpen() || !state.liveUnlocked) return res.status(403).json({ error: "Live mode is locked" });
 
   const keypair = loadKeypair();
   if (!keypair) return res.status(400).json({ error: "SOLANA_PRIVATE_KEY is missing" });
@@ -570,6 +573,16 @@ app.post("/api/convert-usdc", auth, async (req, res) => {
     res.json({ ok: true, signature, sessionTradesReset: true });
   } catch (error) {
     res.status(400).json({ error: error.message });
+  }
+});
+
+
+app.get("/api/multi-token/analysis", auth, async (_req, res) => {
+  try {
+    const result = await scanMultiTokenMarket({ apiKey: jupiterKey, usdcProbe: 1 });
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({ error: error.message, executionEnabled: false });
   }
 });
 
