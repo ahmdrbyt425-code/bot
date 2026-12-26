@@ -130,6 +130,13 @@ async function getQuote(inputMint, outputMint, amountUi) {
 
 let latestMarket = null;
 
+// Collect Jupiter-only price snapshots for the rolling dashboard chart.
+setInterval(() => {
+  fetchLatestMarket().catch(error => {
+    state.lastDecision = `Jupiter price snapshot failed: ${error.message}`;
+  });
+}, Math.max(15000, Number(process.env.JUPITER_PRICE_SNAPSHOT_INTERVAL_MS || 30000)));
+
 async function fetchLatestMarket() {
   try {
     const headers = jupiterKey ? { "x-api-key": jupiterKey } : {};
@@ -151,6 +158,12 @@ async function fetchLatestMarket() {
       createdAt: sol.createdAt || null,
       source: "Jupiter Price API V3"
     };
+    if (pool && Number.isSafeInteger(Number(sol.blockId))) {
+      await pool.query(
+        "INSERT INTO public.jupiter_price_snapshots (mint,price_usd,price_change_24h_pct,block_id) VALUES ($1,$2,$3,$4) ON CONFLICT (mint,block_id) DO NOTHING",
+        [SOL_MINT, latestMarket.priceUsd, latestMarket.change24hPct, Number(sol.blockId)]
+      );
+    }
     return latestMarket;
   } catch (error) {
     state.lastDecision = `Jupiter market data unavailable: ${error.message}`;
@@ -591,27 +604,27 @@ app.get("/api/multi-token/analysis", auth, async (_req, res) => {
 
 app.get("/api/market", auth, async (_req, res) => {
   try {
-    const headers = jupiterKey ? { "x-api-key": jupiterKey } : {};
-    const response = await fetch(
-      `https://api.jup.ag/price/v3?ids=${SOL_MINT}`,
-      { headers, signal: AbortSignal.timeout(12000) }
-    );
-    if (!response.ok) throw new Error(`Jupiter Price API ${response.status}: ${await response.text()}`);
-    const data = await response.json();
-    const sol = data?.[SOL_MINT];
-    if (!sol || !Number.isFinite(Number(sol.usdPrice)) || Number(sol.usdPrice) <= 0) {
-      throw new Error("Jupiter Price API did not return a trusted SOL/USD price");
+    const market = await fetchLatestMarket();
+    if (!market) throw new Error(state.lastDecision || "Jupiter price unavailable");
+    let prices = [];
+    if (pool) {
+      const history = await pool.query(
+        "SELECT price_usd FROM public.jupiter_price_snapshots WHERE mint = $1 AND observed_at >= now() - interval '24 hours' ORDER BY observed_at ASC",
+        [SOL_MINT]
+      );
+      prices = history.rows.map(row => Number(row.price_usd)).filter(value => Number.isFinite(value) && value > 0);
     }
     res.json({
       solana: {
-        usd: Number(sol.usdPrice),
-        usd_24h_change: Number(sol.priceChange24h || 0),
-        block_id: sol.blockId,
-        created_at: sol.createdAt || null
+        usd: market.priceUsd,
+        usd_24h_change: market.change24hPct,
+        block_id: market.blockId,
+        created_at: market.createdAt
       },
-      prices: [],
+      prices,
       source: "Jupiter Price API V3",
-      chartHistoryAvailable: false
+      chartHistoryAvailable: prices.length > 1,
+      chartHistoryPoints: prices.length
     });
   } catch (error) {
     res.status(502).json({ error: error.message, source: "Jupiter Price API V3 only" });
