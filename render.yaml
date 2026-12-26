@@ -16,6 +16,18 @@ services:
         sync: false
       - key: JUPITER_API_KEY
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: PAPER_INITIAL_USDC
+        value: "100"
+      - key: PAPER_ENGINE_INTERVAL_MS
+        value: "15000"
+      - key: PAPER_STOP_LOSS_PCT
+        value: "2"
+      - key: PAPER_MIN_PROFIT_PCT
+        value: "0.35"
+      - key: PAPER_MIN_SIGNAL_AFTER_COSTS_PCT
+        value: "0.15"
       - key: ADMIN_PASS
         generateValue: true
       - key: SOLANA_PRIVATE_KEY
