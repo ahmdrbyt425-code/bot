@@ -296,7 +296,7 @@ async function scanAndPersistJupiterMarket(args = {}) {
   const result = await scanMultiTokenMarket(args);
   if (pool && Array.isArray(result.analyses)) {
     const rows = result.analyses.filter(item =>
-      item.mint &&
+      item.mint && item.priceBlockId !== undefined && item.priceBlockId !== null &&
       Number.isFinite(Number(item.priceUsd)) && Number(item.priceUsd) > 0 &&
       Number.isSafeInteger(Number(item.priceBlockId))
     );
@@ -575,7 +575,7 @@ setInterval(async () => {
     const snapshot = await getPaperStatus(pool);
     if (!snapshot.state?.running) return;
     await runPaperTick({
-      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      pool, apiKey: jupiterKey, scanMarket: scanAndPersistJupiterMarket,
       quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
     });
   } catch (error) {
@@ -621,7 +621,7 @@ app.post("/api/multi-token/paper/tick", auth, async (_req, res) => {
   if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
   try {
     const result = await runPaperTick({
-      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      pool, apiKey: jupiterKey, scanMarket: scanAndPersistJupiterMarket,
       quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
     });
     res.json({ ok: true, result, executionEnabled: false });
@@ -862,7 +862,7 @@ setInterval(async () => {
     const snapshot = await getPaperStatus(pool);
     if (!snapshot.state?.running) return;
     await runPaperTick({
-      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      pool, apiKey: jupiterKey, scanMarket: scanAndPersistJupiterMarket,
       quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
     });
   } catch (error) {
