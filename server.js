@@ -78,6 +78,9 @@ function writeState() {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
 }
 let state = readState();
+// A process restart always requires an explicit live unlock after both deployment gates pass.
+state.liveUnlocked = false;
+state.running = false;
 
 const sessions = new Map();
 function safeEqual(a, b) {
