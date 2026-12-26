@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en" dir="ltr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Noxbot | Solana Trading</title>
-  <style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Noxbot | Jupiter Intelligence</title>
+<style>
+
     body { background:#080b12; color:#e9eef8; }
     .card { background:linear-gradient(145deg,#111827,#0c111d); border:1px solid #1f2937; }
     .glow { box-shadow:0 0 25px rgba(34,197,94,.08); }
@@ -28,7 +28,7 @@
     @media(max-width:1279px){main.grid{grid-template-columns:1fr}}
     @media(min-width:640px){.sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-    /* Noxbot-inspired glass dashboard and central floating menu */
+    /* Preserved Noxbot glass theme and floating menu styling */
     :root{color-scheme:dark;--bg:#070b13;--panel:rgba(15,23,42,.78);--line:rgba(148,163,184,.16);--mint:#48f0b5;--muted:#94a3b8}
     body{margin:0;background:radial-gradient(ellipse at 50% -15%,rgba(16,185,129,.13),transparent 42%),linear-gradient(180deg,#080d17,#060911 70%);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#edf5ff}
     .card{background:linear-gradient(145deg,rgba(18,29,47,.88),rgba(9,15,27,.9));border:1px solid var(--line);box-shadow:0 16px 48px rgba(0,0,0,.18);backdrop-filter:blur(18px);border-radius:20px}
@@ -63,117 +63,67 @@
     body.day-mode .float-link,body.day-mode .market-bubble{color:#142333;background:rgba(15,40,60,.04)}
     body.day-mode .clock-row strong{color:#0c5545}
 
-  </style>
-</head>
+  
+:root{--mint:#48f0b5;--line:rgba(148,163,184,.16)}
+main{max-width:1500px;margin:auto;padding:28px 20px 130px!important;display:grid;gap:20px}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:var(--mint);font-weight:700}
+h1{font-size:clamp(25px,4vw,38px);margin:7px 0 4px;letter-spacing:-.04em}
+.sub{color:#94a3b8;font-size:13px}
+.grid-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.stat{padding:18px;min-height:112px}.stat-label{font-size:12px;color:#94a3b8}.stat-value{font-size:26px;font-weight:750;margin-top:12px}.stat-note{font-size:11px;color:#94a3b8;margin-top:5px}
+.panel{padding:22px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.panel h2{font-size:17px;margin:0}.muted{color:#94a3b8;font-size:12px}
+.action{border:1px solid rgba(72,240,181,.35);background:rgba(72,240,181,.1);color:#8fffd3;border-radius:12px;padding:10px 15px;font-weight:650}
+.action.secondary{border-color:var(--line);background:rgba(255,255,255,.04);color:#dce8f3}
+.action:disabled{opacity:.45;cursor:not-allowed}
+.asset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.asset{padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025)}
+.asset strong{display:block;font-size:14px}.asset span{display:block;color:#94a3b8;font-size:11px;margin-top:6px}
+.signal-list{display:grid;gap:9px}.signal{padding:13px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025)}
+.signal-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.good{color:#48f0b5}.warn{color:#fbbf24}
+.status-pill{border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.08);color:#fcd34d;padding:7px 11px;border-radius:99px;font-size:11px}
+.controls{display:flex;gap:9px;flex-wrap:wrap}
+body.day-mode .stat-label,body.day-mode .muted,body.day-mode .sub,body.day-mode .asset span{color:#526579}
+body.day-mode .asset,body.day-mode .signal{background:rgba(15,40,60,.035)}
+@media(max-width:900px){.grid-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){main{padding:16px 12px 120px!important}.grid-stats{gap:9px}.stat{padding:14px;min-height:100px}.stat-value{font-size:21px}.panel{padding:16px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
 <body>
-  <div id="login" class="min-h-screen flex items-center justify-center p-4">
-    <form id="loginForm" class="card w-full max-w-md rounded-2xl p-8">
-      <div class="text-green-400 text-sm mb-2">SOLANA CONTROL CENTER</div>
-      <h1 class="text-3xl font-bold mb-6">Sign in</h1>
-      <input id="password" type="password" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-4 py-3 mb-4" placeholder="Admin password">
-      <button class="w-full rounded-lg bg-green-500 text-black font-bold py-3">Open dashboard</button>
-      <p id="loginError" class="text-red-400 mt-3"></p>
-    </form>
-  </div>
-
-  <div id="app" class="hidden min-h-screen">
-    <header class="border-b border-gray-800 px-5 py-4 flex items-center justify-between">
-      <div><span class="text-green-400 font-bold">NOX</span><span class="text-gray-400">BOT · SOLANA INTELLIGENCE</span></div>
-      <div class="flex items-center gap-3">
-        <span id="modeBadge" class="rounded-full px-3 py-1 text-xs bg-yellow-500/20 text-yellow-300">PAPER</span>
-        <button id="logout" class="text-gray-400 hover:text-white">Logout</button>
-      </div>
-    </header>
-
-    <main class="max-w-[1500px] mx-auto p-5 grid grid-cols-1 xl:grid-cols-12 gap-5">
-      <section id="dashboard" class="xl:col-span-8 space-y-5">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">SOL / USDC</div><div id="solPrice" class="text-2xl font-bold mt-2">--</div><div id="solChange" class="text-sm mt-1"></div></div>
-          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Session trades</div><div id="sessionTrades" class="text-2xl font-bold mt-2">0 / 20</div></div>
-          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Paper balance</div><div id="paperBalance" class="text-2xl font-bold mt-2">$1,000</div></div>
-          <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Status</div><div id="runningStatus" class="text-xl font-bold mt-2 text-red-400">Stopped</div></div>
-        </div>
-
-        <div id="market" class="card rounded-xl p-5">
-          <div class="flex justify-between mb-3"><h2 class="font-bold">Market & Risk</h2><span id="marketState" class="text-xs text-gray-400">Analyzing</span></div>
-          <canvas id="chart"></canvas>
-        </div>
-
-        <div id="core" class="card rounded-xl p-5">
-          <div class="flex items-center justify-between mb-3">
-            <div><h2 class="font-bold">Noxbot Core · Multi-asset scan</h2><p class="text-xs text-gray-400 mt-1">Jupiter-only quotes · no transactions are sent</p></div>
-            <button id="scanTokens" class="text-sm text-green-400">Scan tokens</button>
-          </div>
-          <div id="tokenScan" class="text-sm text-gray-400">Run a Jupiter-only scan across SOL/USDC, RAY, JUP, BONK, ORCA and PUMP.</div>
-          <div class="border-t border-gray-800 mt-4 pt-4">
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <div><div class="font-semibold">USDC paper engine</div><div id="paperEngineStatus" class="text-xs text-gray-400">Database status not loaded</div></div>
-              <div class="flex gap-2"><button id="paperStart" class="text-xs rounded-lg bg-green-500 text-black px-3 py-2">Start paper</button><button id="paperStop" class="text-xs rounded-lg border border-red-500 text-red-400 px-3 py-2">Stop</button></div>
-            </div>
-            <div class="grid grid-cols-2 gap-3 text-sm">
-              <div><div class="text-gray-500">Cash USDC</div><div id="paperCash" class="font-bold">--</div></div>
-              <div><div class="text-gray-500">Open position</div><div id="paperPosition" class="font-bold">None</div></div>
-            </div>
-            <p id="paperEngineMessage" class="text-xs text-gray-400 mt-3">Paper simulation only. No wallet signing or on-chain swaps.</p><div id="paperTrades" class="text-xs text-gray-400 mt-3">No paper trades yet.</div>
-          </div>
-        </div>
-
-        <div class="card rounded-xl p-5">
-          <div class="flex justify-between mb-4"><h2 class="font-bold">Recent activity</h2><button id="refresh" class="text-sm text-green-400">Refresh</button></div>
-          <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-gray-500"><tr><th class="text-left py-2">Time</th><th class="text-left">Mode</th><th class="text-left">Pair</th><th class="text-left">Amount</th><th class="text-left">Result</th></tr></thead><tbody id="trades"></tbody></table></div>
-        </div>
-      </section>
-
-      <aside id="controls" class="xl:col-span-4 space-y-5">
-        <div id="legacy" class="card glow rounded-xl p-5">
-          <h2 class="font-bold mb-2">Legacy SOL-only engine</h2><p class="text-xs text-yellow-300 mb-4">This controls the original SOL bot, not the new five-token Noxbot Core paper engine below.</p>
-          <label class="text-sm text-gray-400">Mode</label>
-          <select id="mode" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
-            <option value="paper">Paper / simulation</option>
-            <option value="live">Real / live</option>
-          </select>
-          <label class="text-sm text-gray-400">Trade amount (SOL)</label>
-          <input id="amount" type="number" min="0.001" step="0.001" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
-          <label class="text-sm text-gray-400">Slippage (basis points)</label>
-          <input id="slippage" type="number" min="1" max="500" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
-          <label class="text-sm text-gray-400">Session trade limit</label>
-          <input id="sessionLimit" type="number" min="1" max="1000" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-4">
-          <div class="grid grid-cols-2 gap-3">
-            <button id="start" class="rounded-lg bg-green-500 text-black font-bold py-3">Start</button>
-            <button id="stop" class="rounded-lg border border-red-500 text-red-400 py-3">Stop</button>
-          </div>
-          <button id="manualTrade" class="w-full mt-3 rounded-lg border border-green-500/50 text-green-400 py-3">Run one trade</button>
-        </div>
-
-        <div id="risk" class="card rounded-xl p-5">
-          <h2 class="font-bold mb-3">Risk controls</h2>
-          <div class="space-y-3 text-sm">
-            <div class="flex justify-between"><span class="text-gray-400">Auto-convert to USDC</span><input id="autoUsdc" type="checkbox" checked></div>
-            <label class="text-gray-400 block">Max daily loss %</label>
-            <input id="maxLoss" type="number" min="0.1" max="100" step="0.1" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2">
-            <label class="text-gray-400 block">Max fee budget per trade (SOL)</label>
-            <input id="maxGas" type="number" min="0" step="0.0001" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2">
-          </div>
-          <button id="save" class="w-full mt-4 rounded-lg bg-blue-600 py-3 font-bold">Save settings</button>
-        </div>
-
-        <div id="settlement" class="card rounded-xl p-5">
-          <h2 class="font-bold mb-3">Session settlement</h2>
-          <p class="text-xs text-gray-400 mb-3">When the limit is reached, trading stops. Convert the session balance to USDC with one explicit action.</p>
-          <input id="convertAmount" type="number" min="0.000001" step="0.000001" placeholder="SOL amount" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mb-3">
-          <button id="convert" class="w-full rounded-lg border border-yellow-500 text-yellow-300 py-3">Convert SOL to USDC</button>
-        </div>
-
-        <div id="live-access" class="card rounded-xl p-5">
-          <h2 class="font-bold mb-3">Live trading unlock</h2>
-          <p id="walletInfo" class="text-xs text-gray-400 mb-3">Live wallet not configured</p>
-          <input id="unlockText" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mb-3" placeholder="ENABLE LIVE TRADING">
-          <button id="unlock" class="w-full rounded-lg border border-red-500 text-red-400 py-3">Unlock live mode</button>
-        </div>
-      </aside>
-    </main>
-  </div>
-
+<div id="login" class="min-h-screen flex items-center justify-center p-4">
+<form id="loginForm" class="card w-full max-w-md rounded-2xl p-8">
+<div class="eyebrow mb-2">JUPITER-POWERED INTELLIGENCE</div><h1>Welcome to Noxbot</h1><p class="sub mb-6">Secure operator access</p>
+<input id="password" type="password" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-4 py-3 mb-4" placeholder="Admin password" autocomplete="current-password">
+<button class="w-full rounded-lg bg-green-500 text-black font-bold py-3">Open dashboard</button><p id="loginError" class="text-red-400 mt-3"></p>
+</form></div>
+<div id="app" class="hidden min-h-screen">
+<header class="border-b border-gray-800 px-5 py-4 flex items-center justify-between">
+<div><span class="text-green-400 font-bold">NOX</span><span class="text-gray-400">BOT · JUPITER INTELLIGENCE</span></div>
+<div class="flex items-center gap-3"><span class="status-pill">PAPER · SAFE MODE</span><button id="logout" class="text-gray-400 hover:text-white">Logout</button></div>
+</header>
+<main>
+<section class="topline"><div><div class="eyebrow">MULTI-ASSET AUTONOMOUS ANALYSIS</div><h1>Noxbot Core</h1><div class="sub">One market-data source. One execution provider. Jupiter only.</div></div><div class="controls"><button id="scanTokens" class="action">Refresh Jupiter scan</button><button id="refreshCore" class="action secondary">Refresh engine</button></div></section>
+<section class="grid-stats">
+<div class="card stat"><div class="stat-label">Core engine</div><div id="engineState" class="stat-value">Checking…</div><div class="stat-note">Database-backed paper engine</div></div>
+<div class="card stat"><div class="stat-label">Tracked assets</div><div id="assetCount" class="stat-value">6</div><div class="stat-note">Parallel Jupiter analysis</div></div>
+<div class="card stat"><div class="stat-label">Paper USDC balance</div><div id="paperCash" class="stat-value">—</div><div class="stat-note">Simulation ledger · not wallet funds</div></div>
+<div class="card stat"><div class="stat-label">Best candidate</div><div id="bestCandidate" class="stat-value">—</div><div class="stat-note">Only after quote-cost filters</div></div>
+</section>
+<section class="card panel"><div class="panel-head"><div><h2>Market intelligence</h2><div class="muted mt-1">Asset analysis and round-trip quote checks sourced from Jupiter.</div></div><span id="scanState" class="muted">Awaiting scan</span></div>
+<div class="asset-grid">
+<div class="asset"><strong>SOL</strong><span>Wrapped SOL · Solana</span></div><div class="asset"><strong>JUP</strong><span>Jupiter ecosystem</span></div><div class="asset"><strong>BONK</strong><span>Community token</span></div><div class="asset"><strong>ORCA</strong><span>Orca token</span></div><div class="asset"><strong>PUMP</strong><span>Pump ecosystem</span></div><div class="asset"><strong>RAY</strong><span>Token asset only · no Raydium DEX</span></div>
+</div><div id="tokenScan" class="signal-list mt-4"><div class="signal muted">Run a Jupiter scan to load live market analysis.</div></div></section>
+<section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+<div class="card panel xl:col-span-8"><div class="panel-head"><div><h2>Paper execution engine</h2><div class="muted mt-1">Jupiter quotes · database persistence · no wallet signing</div></div><span id="paperEngineStatus" class="status-pill">Loading</span></div>
+<div class="grid grid-cols-2 gap-4 mb-4"><div><div class="muted">Open position</div><div id="paperPosition" class="text-xl font-bold mt-2">—</div></div><div><div class="muted">Recent paper events</div><div id="paperTradeCount" class="text-xl font-bold mt-2">0</div></div></div>
+<div class="controls"><button id="paperStart" class="action">Start paper engine</button><button id="paperStop" class="action secondary">Pause paper engine</button></div>
+<p id="paperEngineMessage" class="muted mt-4">No paper decisions loaded.</p><div id="paperTrades" class="signal-list mt-3"></div>
+</div>
+<aside class="card panel xl:col-span-4"><div class="panel-head"><h2>Execution & safety</h2><span class="status-pill">LIVE LOCKED</span></div>
+<div class="signal-list"><div class="signal"><strong>Market data</strong><div class="muted mt-1">Jupiter APIs only</div></div><div class="signal"><strong>Swap routing</strong><div class="muted mt-1">Jupiter only · Raydium excluded</div></div><div class="signal"><strong>Real transactions</strong><div class="warn mt-1 text-sm">Disabled by deployment safety gates</div></div><div class="signal"><strong>Funds required for paper tests</strong><div class="muted mt-1">No wallet deposit required</div></div></div>
+<div id="systemStatus" class="muted mt-4">Checking database readiness…</div></aside>
+</section>
+</main></div>
     <div class="floating-menu-wrap" id="floatingMenuWrap">
       <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot quick menu">
         <div class="clock-row"><span>NOXBOT CONTROL HUB</span><strong id="noxClock">--:--:--</strong></div>
@@ -198,5 +148,5 @@
       <button class="float-main" id="floatingMenuButton" type="button" aria-expanded="false" aria-controls="floatingMenuPanel" aria-label="Open Noxbot menu">✣</button>
     </div>
   <script src="/app.js"></script>
-</body>
-</html>
+<script src="/app.js"></script>
+</body></html>
