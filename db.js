@@ -20,6 +20,6 @@ export async function checkMultiTokenSchema() {
     const ready = Object.values(row).every(Boolean);
     return { ready, reason: ready ? null : "Multi-token database migration has not been applied" };
   } catch (error) {
-    return { ready: false, reason: error.message };
+    return { ready: false, reason: "Database connection or schema check failed" };
   }
 }
