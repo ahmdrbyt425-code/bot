@@ -1,51 +1,49 @@
 # Solana Trading Bot
 
-Solana trading dashboard with paper mode, Render deployment configuration, and a read-only multi-token opportunity scanner for RAY, JUP, BONK, ORCA, and PUMP.
+Solana dashboard with an independent multi-token paper engine for RAY, JUP, BONK, ORCA, and PUMP.
 
-## Current multi-token scanner
+## Multi-token Core
 
-- The dashboard's **Scan tokens** action calls `GET /api/multi-token/analysis`.
-- DexScreener supplies liquidity, volume, and recent market movement.
-- Jupiter supplies a buy quote and a reverse sell quote for a small USDC probe.
-- The scanner subtracts the quoted round-trip cost before ranking candidates.
-- The one-hour momentum value is a ranking signal, not a price prediction or profit guarantee.
-- The scanner is read-only: it does not sign or submit transactions.
+- Five token workers analyze separate, explicitly configured Solana mints in parallel.
+- DexScreener provides market liquidity, volume, and recent one-hour momentum.
+- Jupiter provides executable buy/sell quotes; the scanner measures round-trip friction.
+- Noxbot Core selects the highest-ranked eligible token.
+- The paper engine uses USDC accounting, dynamic sizing, a 20% reserve, a 70% maximum position cap, and one open position globally.
+- Positions, quote snapshots, trades, and decisions are persisted in Neon Postgres.
+- Paper trades are simulated from quotes only. The paper engine never signs or broadcasts a Solana transaction.
+- One-hour momentum is historical data, not a forecast or evidence of future profitability.
 
-Set the verified Solana mint address for each asset in Render. Never rely on a ticker symbol alone.
+## Neon setup
 
-## Safety model
+In Render, set:
+- `DATABASE_URL`: pooled Neon connection string for the application.
+- `DATABASE_URL_UNPOOLED`: direct Neon connection string for schema migrations (optional at runtime).
+- `JUPITER_API_KEY` and `RAY_MINT`, `JUP_MINT`, `BONK_MINT`, `ORCA_MINT`, `PUMP_MINT`.
 
-- Paper mode is the default.
-- Real trading is blocked unless **both** `LIVE_TRADING_ENABLED=true` and `LIVE_TRADING_RELEASE_APPROVED=true` are explicitly set in the deployment environment.
-- Both live gates default to `false` in `render.yaml`.
-- A fresh explicit `/api/live/unlock` confirmation is required after every server restart.
-- The private key is read only from `SOLANA_PRIVATE_KEY`; it is never returned by the API.
-- The live gate is not evidence that the strategy is profitable. Keep both flags false until security, accounting, and paper-performance tests are independently passed.
-- Solana uses network fees paid in SOL. Configure `maxGasSol` as a guardrail.
+Apply the additive schema migration once, using a direct (non-pooler) connection:
 
-## Render environment variables
-
-Set these in the Render dashboard:
-
-```text
-ADMIN_PASS=<your long admin password>
-JUPITER_API_KEY=<your Jupiter API key>
-SOLANA_RPC_URL=<your RPC URL>
-TRADING_MODE=paper
-SESSION_LIMIT=20
-SOLANA_PRIVATE_KEY=<base58 or JSON-array private key>
-
-RAY_MINT=<verified RAY mint address>
-JUP_MINT=<verified JUP mint address>
-BONK_MINT=<verified BONK mint address>
-ORCA_MINT=<verified ORCA mint address>
-PUMP_MINT=<verified PUMP mint address>
-
-LIVE_TRADING_ENABLED=false
-LIVE_TRADING_RELEASE_APPROVED=false
+```bash
+npm install
+DATABASE_URL_UNPOOLED='postgresql://…' npm run db:migrate
 ```
 
-Do not commit `.env`, API keys, private keys, or wallet seed phrases.
+The migration creates only `multi_token_*` tables and does not alter existing Noxbot pool or account tables. The application reports the paper engine unavailable until all four tables exist.
+
+Default paper settings:
+- Initial simulation balance: `PAPER_INITIAL_USDC=100`
+- Reserve: 20%
+- Maximum single position: 70% of available cash
+- Stop loss: `PAPER_STOP_LOSS_PCT=2`
+- Minimum net quote profit to close: `PAPER_MIN_PROFIT_PCT=0.35`
+- Tick interval: `PAPER_ENGINE_INTERVAL_MS=15000`
+
+## Safety gates
+
+- The multi-token paper engine is separate from the existing SOL bot.
+- No live token execution has been implemented in this branch.
+- The existing live endpoints remain locked unless both `LIVE_TRADING_ENABLED=true` and `LIVE_TRADING_RELEASE_APPROVED=true` are set.
+- Both flags remain `false` in `render.yaml`.
+- Never put private keys, seed phrases, or API keys in GitHub.
 
 ## Tests
 
@@ -53,12 +51,11 @@ Do not commit `.env`, API keys, private keys, or wallet seed phrases.
 npm test
 ```
 
-## Run locally
+## Local run
 
 ```bash
 npm install
 cp .env.example .env
+npm run db:migrate
 npm start
 ```
-
-Open `http://localhost:10000`.
