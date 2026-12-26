@@ -13,6 +13,7 @@ import {
   clusterApiUrl
 } from "@solana/web3.js";
 import bs58 from "bs58";
+import { estimateRoundTripCostSol, isEntryOpportunity, netProfitSol, shouldClosePosition } from "./strategy.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -37,6 +38,7 @@ const defaultState = {
   liveEnabled: false,
   liveUnlocked: false,
   running: false,
+  allowEntries: true,
   sessionLimit: Number(process.env.SESSION_LIMIT || 20),
   sessionTrades: 0,
   totalTrades: 0,
@@ -46,6 +48,7 @@ const defaultState = {
   amountUi: "0.05",
   slippageBps: 50,
   maxDailyLossPct: 3,
+  stopLossPct: 1,
   maxPositionPct: 10,
   maxGasSol: 0.001,
   autoConvertToUsdc: true,
@@ -57,6 +60,8 @@ const defaultState = {
   lastMarketCheck: null,
   lastDecision: "Waiting for market data",
   lastPriceUsd: null,
+  position: null,
+  lastExitPriceUsd: null,
   trades: []
 };
 
@@ -291,13 +296,14 @@ app.post("/api/settings", auth, (req, res) => {
   if (b.mode === "live" && !state.liveUnlocked) {
     return res.status(403).json({ error: "Live mode requires liveUnlocked=true via the unlock action" });
   }
-  const allowed = ["amountUi", "slippageBps", "maxDailyLossPct", "maxPositionPct", "maxGasSol", "sessionLimit", "autoConvertToUsdc", "mode"];
+  const allowed = ["amountUi", "slippageBps", "maxDailyLossPct", "stopLossPct", "maxPositionPct", "maxGasSol", "sessionLimit", "autoConvertToUsdc", "allowEntries", "mode"];
   for (const key of allowed) {
     if (b[key] !== undefined) state[key] = b[key];
   }
   state.sessionLimit = Math.max(1, Math.min(1000, Number(state.sessionLimit)));
   state.slippageBps = Math.max(1, Math.min(500, Number(state.slippageBps)));
   state.maxDailyLossPct = Math.max(0.1, Math.min(100, Number(state.maxDailyLossPct)));
+  state.stopLossPct = Math.max(0.1, Math.min(100, Number(state.stopLossPct)));
   state.maxPositionPct = Math.max(0.1, Math.min(100, Number(state.maxPositionPct)));
   state.maxGasSol = Math.max(0, Number(state.maxGasSol));
   state.running = false;
@@ -355,38 +361,87 @@ app.post("/api/paper/trade", auth, (req, res) => {
   if (!state.running) return res.status(400).json({ error: "Trading session is stopped" });
   if (state.sessionTrades >= state.sessionLimit) return res.status(400).json({ error: "Session limit reached" });
   if (!riskAllowed()) return res.status(400).json({ error: state.lastDecision });
-
-  const amount = Math.max(
-    0.001,
-    Math.min(
-      Number(req.body.amountUi || state.amountUi),
-      state.paperSol * (state.maxPositionPct / 100)
-    )
-  );
   const market = latestMarket || { priceUsd: 100, change24hPct: 0 };
-  const momentumBps = Math.max(-80, Math.min(80, Math.round(market.change24hPct * 8)));
-  const priceMoveBps = momentumBps + Number(req.body.marketNoiseBps || 0);
-  const resultAmount = amount * (1 + priceMoveBps / 10000);
-  const profit = (resultAmount - amount) * market.priceUsd;
-  state.paperSol = Math.max(0, state.paperSol - amount + resultAmount);
-  state.paperUsdc += profit;
-  state.paperBalance = state.paperUsdc + state.paperSol * market.priceUsd;
-  state.sessionTrades += 1;
-  state.totalTrades += 1;
-  if (state.sessionTrades >= state.sessionLimit) state.running = false;
-  const trade = {
-    id: crypto.randomUUID(),
-    time: new Date().toISOString(),
-    mode: "paper",
-    pair: "SOL-USDC",
-    amount,
-    resultAmount,
-    profit,
-    changeBps: priceMoveBps,
-    priceUsd: market.priceUsd,
-    source: market.source || "derived"
-  };
-  state.trades.unshift(trade);
+
+  if (!state.position) {
+    const amount = Math.max(
+      0.001,
+      Math.min(Number(req.body.amountUi || state.amountUi), state.paperSol * (state.maxPositionPct / 100))
+    );
+    const opportunity = isEntryOpportunity({
+      change24hPct: market.change24hPct,
+      amountSol: amount,
+      priceUsd: market.priceUsd,
+      lastExitPriceUsd: state.lastExitPriceUsd,
+      networkFeeSol: state.maxGasSol,
+      slippageBps: state.slippageBps
+    });
+    if (!state.allowEntries || !opportunity.enter) {
+      state.lastDecision = opportunity.enter ? "Entries disabled" : "No real entry opportunity after fees and slippage";
+      writeState();
+      return res.status(400).json({ error: state.lastDecision });
+    }
+    state.paperSol = Math.max(0, state.paperSol - amount);
+    state.position = {
+      amount,
+      entryPrice: market.priceUsd,
+      entryTime: new Date().toISOString(),
+      roundTripCost: opportunity.roundTripCost
+    };
+    state.sessionTrades += 1;
+    state.totalTrades += 1;
+    state.lastDecision = "Paper position opened; waiting for positive net profit";
+    const trade = {
+      id: crypto.randomUUID(),
+      time: new Date().toISOString(),
+      mode: "paper",
+      pair: "SOL-USDC",
+      amount,
+      resultAmount: null,
+      profit: null,
+      changeBps: 0,
+      priceUsd: market.priceUsd,
+      source: market.source || "derived"
+    };
+    state.trades.unshift(trade);
+  } else {
+    const position = state.position;
+    const changeBps = Math.max(-80, Math.min(80, Math.round(market.change24hPct * 8)));
+    const resultAmount = position.amount * (1 + changeBps / 10000);
+    const netProfit = netProfitSol(resultAmount, position.amount, position.roundTripCost);
+    const close = shouldClosePosition({
+      netProfit,
+      currentPrice: market.priceUsd,
+      entryPrice: position.entryPrice,
+      stopLossPct: state.stopLossPct
+    });
+    if (!close.close) {
+      state.lastDecision = "Paper position held: net profit is not positive and stop loss is clear";
+      writeState();
+      return res.json({ ok: true, trade: null, decision: state.lastDecision });
+    }
+    state.paperSol += resultAmount;
+    state.paperUsdc += netProfit * market.priceUsd;
+    state.paperBalance = state.paperUsdc + state.paperSol * market.priceUsd;
+    state.lastExitPriceUsd = market.priceUsd;
+    state.lastDecision = close.reason === "stop-loss"
+      ? "Paper stop-loss closed the position"
+      : "Paper position closed at positive net profit";
+    const trade = {
+      id: crypto.randomUUID(),
+      time: new Date().toISOString(),
+      mode: "paper",
+      pair: "SOL-USDC",
+      amount: position.amount,
+      resultAmount,
+      profit: netProfit * market.priceUsd,
+      changeBps,
+      priceUsd: market.priceUsd,
+      source: market.source || "derived"
+    };
+    state.trades.unshift(trade);
+    state.position = null;
+  }
   state.trades = state.trades.slice(0, 500);
   writeState();
   res.json({ ok: true, trade });
@@ -398,64 +453,64 @@ app.post("/api/live/swap", auth, async (req, res) => {
   }
   if (!state.running) return res.status(400).json({ error: "Trading session is stopped" });
   if (state.sessionTrades >= state.sessionLimit) return res.status(400).json({ error: "Session limit reached" });
-
-  const keypair = loadKeypair();
-  if (!keypair) return res.status(400).json({ error: "SOLANA_PRIVATE_KEY is missing or invalid" });
-
   try {
-    const inputMint = req.body.inputMint || state.inputMint;
-    const outputMint = req.body.outputMint || state.outputMint;
-    const amountUi = req.body.amountUi || state.amountUi;
-    const { quote } = await getQuote(inputMint, outputMint, amountUi);
-
-    const headers = { "Content-Type": "application/json" };
-    if (jupiterKey) headers["x-api-key"] = jupiterKey;
-    const swapResponse = await fetch("https://api.jup.ag/swap/v1/swap", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        quoteResponse: quote,
-        userPublicKey: keypair.publicKey.toBase58(),
-        wrapAndUnwrapSol: true,
-        dynamicComputeUnitLimit: true,
-        dynamicSlippage: true
-      })
-    });
-    if (!swapResponse.ok) throw new Error(`Jupiter swap ${swapResponse.status}: ${await swapResponse.text()}`);
-    const swap = await swapResponse.json();
-    if (!swap.swapTransaction) throw new Error("Jupiter did not return a transaction");
-    const txBytes = Buffer.from(swap.swapTransaction, "base64");
-    let signature;
-    let signedBytes;
-    try {
-      const transaction = VersionedTransaction.deserialize(txBytes);
-      transaction.sign([keypair]);
-      signedBytes = transaction.serialize();
-    } catch {
-      const transaction = Transaction.from(txBytes);
-      transaction.sign(keypair);
-      signedBytes = transaction.serialize();
+    const market = latestMarket || await fetchLatestMarket();
+    if (!state.position) {
+      const amount = Number(req.body.amountUi || state.amountUi);
+      const opportunity = isEntryOpportunity({
+        change24hPct: market?.change24hPct || 0,
+        amountSol: amount,
+        priceUsd: market?.priceUsd || 0,
+        lastExitPriceUsd: state.lastExitPriceUsd,
+        networkFeeSol: state.maxGasSol,
+        slippageBps: state.slippageBps
+      });
+      if (!state.allowEntries || !opportunity.enter) {
+        throw new Error(opportunity.enter ? "Live entries disabled" : "No real entry opportunity after fees and slippage");
+      }
+      const { quote } = await getQuote(SOL_MINT, USDC_MINT, amount);
+      const signature = await executeJupiterSwap(SOL_MINT, USDC_MINT, amount);
+      state.position = {
+        amount,
+        entryUsdc: Number(quote.outAmount) / 1e6,
+        entryPrice: market?.priceUsd || Number(quote.outAmount) / 1e6,
+        entryTime: new Date().toISOString(),
+        roundTripCost: opportunity.roundTripCost
+      };
+      state.sessionTrades += 1;
+      state.totalTrades += 1;
+      state.trades.unshift({
+        id: crypto.randomUUID(), time: new Date().toISOString(), mode: "live",
+        pair: "SOL-USDC", amount, signature, profit: null
+      });
+      state.lastDecision = `Live position opened: ${signature}`;
+    } else {
+      const position = state.position;
+      const { quote } = await getQuote(USDC_MINT, SOL_MINT, position.entryUsdc);
+      const outAmount = Number(quote.outAmount) / 1e9;
+      const netProfit = netProfitSol(outAmount, position.amount, position.roundTripCost);
+      const close = shouldClosePosition({
+        netProfit,
+        currentPrice: market?.priceUsd || position.entryPrice,
+        entryPrice: position.entryPrice,
+        stopLossPct: state.stopLossPct
+      });
+      if (!close.close) throw new Error("No positive net profit and stop loss is clear");
+      const signature = await executeJupiterSwap(USDC_MINT, SOL_MINT, position.entryUsdc);
+      state.lastExitPriceUsd = market?.priceUsd || position.entryPrice;
+      state.trades.unshift({
+        id: crypto.randomUUID(), time: new Date().toISOString(), mode: "live",
+        pair: "USDC-SOL", amount: position.entryUsdc, signature, profit: netProfit
+      });
+      state.lastDecision = close.reason === "stop-loss"
+        ? `Live stop-loss closed: ${signature}`
+        : `Live net-profit closed: ${signature}`;
+      state.position = null;
     }
-    signature = await connection.sendRawTransaction(signedBytes, {
-      skipPreflight: false,
-      maxRetries: 2
-    });
-    await connection.confirmTransaction(signature, "confirmed");
-    state.sessionTrades += 1;
-    state.totalTrades += 1;
-    if (state.sessionTrades >= state.sessionLimit) state.running = false;
-    state.trades.unshift({
-      id: crypto.randomUUID(),
-      time: new Date().toISOString(),
-      mode: "live",
-      pair: `${inputMint === SOL_MINT ? "SOL" : "TOKEN"}-${outputMint === USDC_MINT ? "USDC" : "TOKEN"}`,
-      amount: amountUi,
-      signature,
-      profit: null
-    });
     state.trades = state.trades.slice(0, 500);
+    if (state.sessionTrades >= state.sessionLimit) state.running = false;
     writeState();
-    res.json({ ok: true, signature });
+    res.json({ ok: true, position: state.position, trades: state.trades.slice(0, 1) });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }
@@ -611,31 +666,83 @@ setInterval(async () => {
   if (!riskAllowed()) return;
 
   if (state.mode === "paper") {
-    const amount = Math.max(
-      0.001,
-      Math.min(Number(state.amountUi), state.paperSol * (state.maxPositionPct / 100))
-    );
-    const changeBps = Math.max(-80, Math.min(80, Math.round(market.change24hPct * 8)));
-    const resultAmount = amount * (1 + changeBps / 10000);
-    const profit = (resultAmount - amount) * market.priceUsd;
-    state.paperSol = Math.max(0, state.paperSol - amount + resultAmount);
-    state.paperUsdc += profit;
-    state.paperBalance = state.paperUsdc + state.paperSol * market.priceUsd;
-    state.sessionTrades += 1;
-    state.totalTrades += 1;
-    state.lastDecision = `Paper market cycle: ${changeBps >= 0 ? "bullish" : "bearish"} ${changeBps} bps`;
-    state.trades.unshift({
-      id: crypto.randomUUID(),
-      time: new Date().toISOString(),
-      mode: "paper",
-      pair: "SOL-USDC",
-      amount,
-      resultAmount,
-      profit,
-      changeBps,
-      priceUsd: market.priceUsd,
-      source: market.source
-    });
+    if (!state.position) {
+      const amount = Math.max(
+        0.001,
+        Math.min(Number(state.amountUi), state.paperSol * (state.maxPositionPct / 100))
+      );
+      const opportunity = isEntryOpportunity({
+        change24hPct: market.change24hPct,
+        amountSol: amount,
+        priceUsd: market.priceUsd,
+        lastExitPriceUsd: state.lastExitPriceUsd,
+        networkFeeSol: state.maxGasSol,
+        slippageBps: state.slippageBps
+      });
+      if (!state.allowEntries || !opportunity.enter) {
+        state.lastDecision = opportunity.enter ? "Entries disabled" : "No real entry opportunity after fees and slippage";
+        writeState();
+        return;
+      }
+      state.paperSol = Math.max(0, state.paperSol - amount);
+      state.position = {
+        amount,
+        entryPrice: market.priceUsd,
+        entryTime: new Date().toISOString(),
+        roundTripCost: opportunity.roundTripCost
+      };
+      state.sessionTrades += 1;
+      state.totalTrades += 1;
+      state.lastDecision = "Paper position opened; waiting for positive net profit";
+      state.trades.unshift({
+        id: crypto.randomUUID(),
+        time: new Date().toISOString(),
+        mode: "paper",
+        pair: "SOL-USDC",
+        amount,
+        resultAmount: null,
+        profit: null,
+        changeBps: 0,
+        priceUsd: market.priceUsd,
+        source: market.source
+      });
+    } else {
+      const position = state.position;
+      const changeBps = Math.max(-80, Math.min(80, Math.round(market.change24hPct * 8)));
+      const resultAmount = position.amount * (1 + changeBps / 10000);
+      const netProfit = netProfitSol(resultAmount, position.amount, position.roundTripCost);
+      const close = shouldClosePosition({
+        netProfit,
+        currentPrice: market.priceUsd,
+        entryPrice: position.entryPrice,
+        stopLossPct: state.stopLossPct
+      });
+      if (!close.close) {
+        state.lastDecision = "Paper position held: net profit is not positive and stop loss is clear";
+        writeState();
+        return;
+      }
+      state.paperSol += resultAmount;
+      state.paperUsdc += netProfit * market.priceUsd;
+      state.paperBalance = state.paperUsdc + state.paperSol * market.priceUsd;
+      state.lastExitPriceUsd = market.priceUsd;
+      state.lastDecision = close.reason === "stop-loss"
+        ? "Paper stop-loss closed the position"
+        : "Paper position closed at positive net profit";
+      state.trades.unshift({
+        id: crypto.randomUUID(),
+        time: new Date().toISOString(),
+        mode: "paper",
+        pair: "SOL-USDC",
+        amount: position.amount,
+        resultAmount,
+        profit: netProfit * market.priceUsd,
+        changeBps,
+        priceUsd: market.priceUsd,
+        source: market.source
+      });
+      state.position = null;
+    }
     state.trades = state.trades.slice(0, 500);
     if (state.sessionTrades >= state.sessionLimit) {
       state.running = false;
@@ -647,28 +754,74 @@ setInterval(async () => {
 
   if (state.mode === "live" && state.liveUnlocked) {
     try {
-      if (Math.abs(market.change24hPct) < 0.75) {
-        state.lastDecision = "Live session idle: momentum below threshold";
-        writeState();
-        return;
+      if (!state.position) {
+        const amount = Number(state.amountUi);
+        const opportunity = isEntryOpportunity({
+          change24hPct: market.change24hPct,
+          amountSol: amount,
+          priceUsd: market.priceUsd,
+          lastExitPriceUsd: state.lastExitPriceUsd,
+          networkFeeSol: state.maxGasSol,
+          slippageBps: state.slippageBps
+        });
+        if (!state.allowEntries || !opportunity.enter) {
+          state.lastDecision = opportunity.enter ? "Live entries disabled" : "Live entry skipped: fees or slippage exceed expected profit";
+          writeState();
+          return;
+        }
+        const { quote } = await getQuote(SOL_MINT, USDC_MINT, amount);
+        const signature = await executeJupiterSwap(SOL_MINT, USDC_MINT, amount);
+        state.position = {
+          amount,
+          entryUsdc: Number(quote.outAmount) / 1e6,
+          entryPrice: market.priceUsd,
+          entryTime: new Date().toISOString(),
+          roundTripCost: opportunity.roundTripCost
+        };
+        state.sessionTrades += 1;
+        state.totalTrades += 1;
+        state.lastDecision = `Live position opened: ${signature}`;
+        state.trades.unshift({
+          id: crypto.randomUUID(),
+          time: new Date().toISOString(),
+          mode: "live",
+          pair: "SOL-USDC",
+          amount,
+          signature,
+          profit: null
+        });
+      } else {
+        const position = state.position;
+        const { quote } = await getQuote(USDC_MINT, SOL_MINT, position.entryUsdc);
+        const outAmount = Number(quote.outAmount) / 1e9;
+        const netProfit = netProfitSol(outAmount, position.amount, position.roundTripCost);
+        const close = shouldClosePosition({
+          netProfit,
+          currentPrice: market.priceUsd,
+          entryPrice: position.entryPrice,
+          stopLossPct: state.stopLossPct
+        });
+        if (!close.close) {
+          state.lastDecision = "Live position held: net profit is not positive and stop loss is clear";
+          writeState();
+          return;
+        }
+        const signature = await executeJupiterSwap(USDC_MINT, SOL_MINT, position.entryUsdc);
+        state.lastExitPriceUsd = market.priceUsd;
+        state.lastDecision = close.reason === "stop-loss"
+          ? `Live stop-loss closed: ${signature}`
+          : `Live net-profit closed: ${signature}`;
+        state.trades.unshift({
+          id: crypto.randomUUID(),
+          time: new Date().toISOString(),
+          mode: "live",
+          pair: "USDC-SOL",
+          amount: position.entryUsdc,
+          signature,
+          profit: netProfit
+        });
+        state.position = null;
       }
-      const signature = await executeJupiterSwap(
-        state.inputMint,
-        state.outputMint,
-        state.amountUi
-      );
-      state.sessionTrades += 1;
-      state.totalTrades += 1;
-      state.lastDecision = `Live Jupiter swap confirmed: ${signature}`;
-      state.trades.unshift({
-        id: crypto.randomUUID(),
-        time: new Date().toISOString(),
-        mode: "live",
-        pair: "SOL-USDC",
-        amount: state.amountUi,
-        signature,
-        profit: null
-      });
       state.trades = state.trades.slice(0, 500);
       if (state.sessionTrades >= state.sessionLimit) {
         state.running = false;
