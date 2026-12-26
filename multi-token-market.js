@@ -116,10 +116,8 @@ export async function getTokenMarket(symbol, mint, apiKey = "") {
   }
   const cached = marketCache.get(mint);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const [metadata, priceResponse] = await Promise.all([
-    getJupiterTokenMetadata(symbol, mint, apiKey),
-    readJupiterJson(`${API_ROOT}/price/v3?ids=${encodeURIComponent(mint)}`, apiKey)
-  ]);
+  const metadata = await getJupiterTokenMetadata(symbol, mint, apiKey);
+  const priceResponse = await readJupiterJson(`${API_ROOT}/price/v3?ids=${encodeURIComponent(mint)}`, apiKey);
   const price = priceResponse?.[mint];
   if (!price || !Number.isFinite(Number(price.usdPrice)) || Number(price.usdPrice) <= 0) {
     throw new Error(`Jupiter Price API did not return a trusted current USD price for ${symbol}`);
