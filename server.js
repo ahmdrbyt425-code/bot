@@ -14,7 +14,9 @@ import {
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { estimateRoundTripCostSol, isEntryOpportunity, netProfitSol, shouldClosePosition } from "./strategy.js";
-import { scanMultiTokenMarket } from "./multi-token-market.js";
+import { scanMultiTokenMarket, getTokenRoundTripQuote, getTokenSellQuote } from "./multi-token-market.js";
+import { pool, checkMultiTokenSchema } from "./db.js";
+import { getPaperStatus, startPaperEngine, stopPaperEngine, runPaperTick } from "./multi-token-paper.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -268,7 +270,7 @@ async function executeJupiterSwap(inputMint, outputMint, amountUi) {
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, mode: state.mode, paper: state.mode === "paper" });
+  res.json({ ok: true, mode: state.mode, paper: state.mode === "paper", multiTokenPaperReady: multiTokenDbStatus.ready, multiTokenPaperReason: multiTokenDbStatus.reason });
 });
 
 app.post("/api/login", (req, res) => {
@@ -580,6 +582,38 @@ app.post("/api/convert-usdc", auth, async (req, res) => {
 });
 
 
+app.get("/api/multi-token/paper/status", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try { res.json(await getPaperStatus(pool)); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/start", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try {
+    const initial = Math.max(10, Math.min(1000000, Number(process.env.PAPER_INITIAL_USDC || 100)));
+    const engine = await startPaperEngine(pool, initial);
+    res.json({ ok: true, engine, executionEnabled: false });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/stop", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try { res.json({ ok: true, engine: await stopPaperEngine(pool) }); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/tick", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try {
+    const result = await runPaperTick({
+      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
+    });
+    res.json({ ok: true, result, executionEnabled: false });
+  } catch (error) { res.status(502).json({ error: error.message, executionEnabled: false }); }
+});
+
 app.get("/api/multi-token/analysis", auth, async (_req, res) => {
   try {
     const result = await scanMultiTokenMarket({ apiKey: jupiterKey, usdcProbe: 1 });
@@ -851,7 +885,32 @@ setInterval(async () => {
   }
 }, Number(process.env.TRADING_INTERVAL_MS || 15000));
 
+let multiTokenPaperTickBusy = false;
+setInterval(async () => {
+  if (!pool || !multiTokenDbStatus.ready || multiTokenPaperTickBusy) return;
+  multiTokenPaperTickBusy = true;
+  try {
+    const snapshot = await getPaperStatus(pool);
+    if (!snapshot.state?.running) return;
+    await runPaperTick({
+      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
+    });
+  } catch (error) {
+    console.error("Multi-token paper tick failed:", error.message);
+  } finally {
+    multiTokenPaperTickBusy = false;
+  }
+}, Math.max(5000, Number(process.env.PAPER_ENGINE_INTERVAL_MS || 15000)));
+
 const port = Number(process.env.PORT || 10000);
-app.listen(port, "0.0.0.0", () => {
-  console.log(`Trading bot listening on port ${port}`);
+async function boot() {
+  multiTokenDbStatus = await checkMultiTokenSchema();
+  if (!multiTokenDbStatus.ready) console.warn("Multi-token paper engine unavailable:", multiTokenDbStatus.reason);
+  app.listen(port, "0.0.0.0", () => console.log(`Trading bot listening on port ${port}`));
+}
+let multiTokenDbStatus = { ready: false, reason: "Database check has not run" };
+boot().catch(error => {
+  console.error("Startup failed:", error);
+  process.exit(1);
 });
