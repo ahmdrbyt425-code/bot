@@ -31,3 +31,8 @@ test("dashboard contains a real-history chart and no retired RAY asset card", ()
   assert.match(html, /solPriceChart/);
   assert.doesNotMatch(html, />RAY</);
 });
+
+test("Jupiter scanning is serialized and the paper engine has a 60-second minimum interval", () => {
+  assert.match(scanner, /JUPITER_MIN_REQUEST_GAP_MS/);
+  assert.match(server, /Math\.max\(60000, Number\(process\.env\.PAPER_ENGINE_INTERVAL_MS \|\| 60000\)\)/);
+});
