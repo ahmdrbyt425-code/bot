@@ -26,7 +26,8 @@ export async function getPaperStatus(pool) {
     [ENGINE_ID]
   );
   const trades = await pool.query("SELECT * FROM public.multi_token_trades ORDER BY created_at DESC LIMIT 30");
-  return { state: state.rows[0] || null, position: positions.rows[0] || null, trades: trades.rows };
+  const latest = await pool.query("SELECT decision_payload, created_at FROM public.multi_token_decisions ORDER BY created_at DESC LIMIT 1");
+  return { state: state.rows[0] || null, position: positions.rows[0] || null, trades: trades.rows, latestAnalysis: latest.rows[0]?.decision_payload || null, latestAnalysisAt: latest.rows[0]?.created_at || null };
 }
 
 export async function startPaperEngine(pool, initialBalanceUsdc = 100) {
