@@ -6,7 +6,7 @@ Solana dashboard with an independent multi-token paper engine for RAY, JUP, BONK
 
 - Five token workers analyze separate, explicitly configured Solana mints in parallel.
 - DexScreener provides market liquidity, volume, and recent one-hour momentum.
-- Jupiter provides executable buy/sell quotes; the scanner measures round-trip friction.
+- Jupiter provides primary buy/sell quotes; Raydium Trade API is the quote-only fallback when Jupiter fails. The scanner measures round-trip friction.
 - Noxbot Core selects the highest-ranked eligible token.
 - The paper engine uses USDC accounting, dynamic sizing, a 20% reserve, a 70% maximum position cap, and one open position globally.
 - Positions, quote snapshots, trades, and decisions are persisted in Neon Postgres.
