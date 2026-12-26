@@ -148,7 +148,7 @@ async function scanTokens() {
     target.innerHTML = result.analyses.map(item => {
       const status = item.eligible ? "Eligible for paper evaluation" : (item.reason || "Not eligible");
       const detail = item.eligible
-        ? `Historical signal after quote costs (not a forecast): ${Number(item.signalAfterCostsPct).toFixed(3)}% · 1h momentum: ${Number(item.momentum1hPct).toFixed(3)}% · impact: ${Number(item.impactPct).toFixed(3)}%`
+        ? `Historical signal after quote costs (not a forecast): ${Number(item.signalAfterCostsPct).toFixed(3)}% · 1h momentum: ${Number(item.momentum1hPct).toFixed(3)}% · impact: ${Number(item.impactPct).toFixed(3)}% · quotes: ${escapeHtml(item.buyProvider || "n/a")} / ${escapeHtml(item.sellProvider || "n/a")}`
         : "";
       return `<div class="border-t border-gray-800 py-2"><div class="flex justify-between"><strong>${item.symbol}</strong><span class="${item.eligible ? "text-green-400" : "text-gray-400"}">${escapeHtml(status)}</span></div><div class="text-xs text-gray-400 mt-1">${escapeHtml(detail || item.reason || "")}</div></div>`;
     }).join("");
@@ -171,6 +171,9 @@ async function refreshPaperEngine() {
     document.querySelector("#paperCash").textContent = engine ? "$" + Number(engine.cash_balance_usdc).toFixed(2) : "--";
     document.querySelector("#paperPosition").textContent = data.position ? data.position.token_symbol + " · $" + Number(data.position.invested_usdc).toFixed(2) : "None";
     document.querySelector("#paperEngineMessage").textContent = engine?.last_decision || "No paper decisions yet.";
+    document.querySelector("#paperTrades").innerHTML = (data.trades || []).slice(0, 5).map(trade =>
+      `<div class="border-t border-gray-800 py-2">${escapeHtml(trade.event_type)} · ${escapeHtml(trade.token_symbol)} · ${Number(trade.usdc_amount).toFixed(2)} · ${new Date(trade.created_at).toLocaleString()}</div>`
+    ).join("") || "No paper trades yet.";
   } catch (error) {
     status.textContent = error.message;
   }
