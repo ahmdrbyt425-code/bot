@@ -204,7 +204,14 @@ function drawChart(prices) {
   ctx.clearRect(0,0,w,h);
   ctx.strokeStyle = "#263244"; ctx.lineWidth = 1;
   for (let i=0;i<6;i++){ctx.beginPath();ctx.moveTo(0,i*h/5);ctx.lineTo(w,i*h/5);ctx.stroke();}
-  const points = prices.length > 1 ? prices : [0,0];
+  if (!Array.isArray(prices) || prices.length < 2) {
+    ctx.fillStyle = "#9ca3af";
+    ctx.font = "12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Collecting Jupiter price history…", w / 2, h / 2);
+    return;
+  }
+  const points = prices;
   const min = Math.min(...points);
   const max = Math.max(...points);
   const range = max - min || 1;
