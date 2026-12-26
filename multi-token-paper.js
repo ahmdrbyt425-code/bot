@@ -77,7 +77,7 @@ export async function runPaperTick({ pool, apiKey, scanMarket, quoteRoundTrip, q
     const today = await client.query("SELECT CURRENT_DATE AS today");
     if (String(state.day_started_on).slice(0,10) !== String(today.rows[0].today).slice(0,10)) {
       await client.query(
-        "UPDATE public.multi_token_engine_state SET day_started_on = CURRENT_DATE, daily_start_equity_usdc = cash_balance_usdc, daily_realized_pnl_usdc = 0 WHERE engine_id = $1",
+        "UPDATE public.multi_token_engine_state SET day_started_on = CURRENT_DATE, daily_start_equity_usdc = cash_balance_usdc + COALESCE((SELECT invested_usdc FROM public.multi_token_positions WHERE engine_id = $1 AND status = 'open' LIMIT 1), 0), daily_realized_pnl_usdc = 0 WHERE engine_id = $1",
         [ENGINE_ID]
       );
       state.daily_realized_pnl_usdc = 0;
