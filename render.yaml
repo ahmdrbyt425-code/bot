@@ -39,6 +39,8 @@ services:
         value: "false"
       - key: LIVE_TRADING_RELEASE_APPROVED
         value: "false"
+      - key: RAY_MINT
+        sync: false
       - key: JUP_MINT
         sync: false
       - key: BONK_MINT
