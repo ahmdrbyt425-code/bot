@@ -224,6 +224,43 @@ function drawChart(prices) {
   ctx.strokeStyle="#22c55e"; ctx.lineWidth=2; ctx.stroke();
 }
 
+
+function setupNoxbotMenu() {
+  const button = document.querySelector("#floatingMenuButton");
+  const panel = document.querySelector("#floatingMenuPanel");
+  const clock = document.querySelector("#noxClock");
+  const setMenu = open => {
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-label", open ? "Close Noxbot menu" : "Open Noxbot menu");
+    button.textContent = open ? "×" : "✣";
+  };
+  button.addEventListener("click", () => setMenu(panel.hidden));
+  panel.querySelectorAll("a").forEach(link => link.addEventListener("click", () => setMenu(false)));
+  document.addEventListener("click", event => {
+    if (!event.target.closest("#floatingMenuWrap")) setMenu(false);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") setMenu(false);
+  });
+  const updateClockAndTheme = () => {
+    const now = new Date();
+    clock.textContent = now.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+    // Match Noxbot's automatic day/night behavior to the device's local time.
+    document.body.classList.toggle("day-mode", now.getHours() >= 7 && now.getHours() < 19);
+  };
+  updateClockAndTheme();
+  setInterval(updateClockAndTheme, 1000);
+  document.querySelector("#themeToggle").addEventListener("click", () => {
+    document.body.classList.toggle("day-mode");
+  });
+  document.querySelector("#menuLogout").addEventListener("click", () => {
+    localStorage.removeItem("adminToken");
+    token = null;
+    location.reload();
+  });
+}
+
 document.querySelector("#loginForm").addEventListener("submit", login);
 document.querySelector("#logout").addEventListener("click", () => { localStorage.removeItem("adminToken"); location.reload(); });
 document.querySelector("#save").addEventListener("click", saveSettings);
@@ -236,5 +273,6 @@ document.querySelector("#refresh").addEventListener("click", () => { refresh(); 
 document.querySelector("#scanTokens").addEventListener("click", scanTokens);
 document.querySelector("#paperStart").addEventListener("click", startPaperEngineUi);
 document.querySelector("#paperStop").addEventListener("click", stopPaperEngineUi);
+setupNoxbotMenu();
 
 if (token) showApp();
