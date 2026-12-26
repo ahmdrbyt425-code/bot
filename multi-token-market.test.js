@@ -20,24 +20,19 @@ test("Jupiter is the primary quote provider", async () => {
   }
 });
 
-test("Raydium is used only when the Jupiter quote fails", async () => {
+test("Jupiter failure is surfaced without routing to another DEX", async () => {
   const calls = [];
   globalThis.fetch = async url => {
     calls.push(String(url));
-    if (String(url).startsWith("https://api.jup.ag/")) {
-      return { ok: false, status: 503, text: async () => "temporarily unavailable" };
-    }
-    return {
-      ok: true,
-      json: async () => ({ success: true, id: "quote-id", data: { outputAmount: "9876", priceImpactPct: 0.002 } })
-    };
+    return { ok: false, status: 503, text: async () => "temporarily unavailable" };
   };
   try {
-    const quote = await getPreferredQuote("inputMint", "outputMint", "1000000", "test-key");
-    assert.equal(quote.provider, "raydium");
-    assert.equal(quote.outAmount, "9876");
-    assert.equal(calls.length, 2);
-    assert.match(calls[1], /^https:\/\/transaction-v1\.raydium\.io\/compute\/swap-base-in/);
+    await assert.rejects(
+      getPreferredQuote("inputMint", "outputMint", "1000000", "test-key"),
+      /HTTP 503 from api\.jup\.ag/
+    );
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /^https:\/\/api\.jup\.ag\//);
   } finally {
     globalThis.fetch = originalFetch;
   }
