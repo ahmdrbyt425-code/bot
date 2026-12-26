@@ -69,7 +69,8 @@ async function getJupiterQuote(inputMint, outputMint, inputAmount, apiKey, slipp
     outputMint,
     amount: String(inputAmount),
     slippageBps: String(slippageBps),
-    restrictIntermediateTokens: "true"
+    restrictIntermediateTokens: "true",
+    excludeDexes: "Raydium,Raydium CLMM,Raydium CPMM"
   });
   const headers = apiKey ? { "x-api-key": apiKey } : {};
   return readJson(`${JUPITER_SWAP_API}/quote?${params}`, { headers });
@@ -141,6 +142,10 @@ export async function executeMultiTokenSwap({
 
   // Jupiter failure is terminal: never route through another provider.
   const quote = await getJupiterQuote(inputMint, outputMint, inputAmountRaw, apiKey, slippageBps);
+  const routeLabels = (quote.routePlan || []).map(step => String(step.swapInfo?.label || ""));
+  if (routeLabels.some(label => /^raydium/i.test(label))) {
+    throw new Error("Jupiter selected a Raydium liquidity route; trade blocked by policy");
+  }
   assertSafeSwapQuote(quote, {
     inputMint,
     outputMint,
