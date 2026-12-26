@@ -9,17 +9,51 @@ const TOKEN_ENV = {
   PUMP: "PUMP_MINT"
 };
 const metadataCache = new Map();
-const TOKEN_CACHE_TTL_MS = 60_000;
+const marketCache = new Map();
+const TOKEN_CACHE_TTL_MS = 10 * 60_000;
+const MARKET_CACHE_TTL_MS = 30_000;
 const API_ROOT = "https://api.jup.ag";
+const JUPITER_MIN_REQUEST_GAP_MS = Math.max(1000, Math.min(5000, Number(process.env.JUPITER_MIN_REQUEST_GAP_MS || 1200)));
+let requestQueue = Promise.resolve();
+let nextRequestAt = 0;
+let rateLimitedUntil = 0;
+let cachedScan = null;
+let cachedScanAt = 0;
+let inFlightScan = null;
+
+function scheduleJupiterRequest(task) {
+  const scheduled = requestQueue.then(async () => {
+    const now = Date.now();
+    if (rateLimitedUntil > now) {
+      const seconds = Math.ceil((rateLimitedUntil - now) / 1000);
+      throw new Error("Jupiter rate-limit cooldown active; retry in about " + seconds + "s");
+    }
+    const waitMs = Math.max(0, nextRequestAt - now);
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    nextRequestAt = Date.now() + JUPITER_MIN_REQUEST_GAP_MS;
+    return task();
+  });
+  requestQueue = scheduled.catch(() => {});
+  return scheduled;
+}
 
 async function readJupiterJson(url, apiKey = "") {
-  const headers = apiKey ? { "x-api-key": apiKey } : {};
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Jupiter API HTTP ${response.status}: ${body.slice(0, 250)}`);
-  }
-  return response.json();
+  return scheduleJupiterRequest(async () => {
+    const headers = apiKey ? { "x-api-key": apiKey } : {};
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers?.get?.("retry-after") || 0) * 1000;
+      const cooldownMs = Math.max(60_000, Math.min(180_000, retryAfter || 60_000));
+      rateLimitedUntil = Date.now() + cooldownMs;
+      const body = await response.text();
+      throw new Error("Jupiter rate limited (429); pausing requests for " + Math.ceil(cooldownMs / 1000) + "s: " + body.slice(0, 180));
+    }
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(`Jupiter API HTTP ${response.status}: ${body.slice(0, 250)}`);
+    }
+    return response.json();
+  });
 }
 
 function validMint(mint) {
@@ -80,6 +114,8 @@ export async function getTokenMarket(symbol, mint, apiKey = "") {
   if (!TOKEN_SYMBOLS.includes(symbol) || !validMint(mint)) {
     throw new Error("Unsupported token or invalid mint address");
   }
+  const cached = marketCache.get(mint);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   const [metadata, priceResponse] = await Promise.all([
     getJupiterTokenMetadata(symbol, mint, apiKey),
     readJupiterJson(`${API_ROOT}/price/v3?ids=${encodeURIComponent(mint)}`, apiKey)
@@ -102,7 +138,7 @@ export async function getTokenMarket(symbol, mint, apiKey = "") {
   if (liquidityUsd === null || volume24hUsd === null || momentum1hPct === null) {
     throw new Error(`Jupiter did not provide complete liquidity, 24h volume and 1h momentum data for ${symbol}`);
   }
-  return {
+  const value = {
     symbol, mint, name: metadata.name, decimals: Number(price.decimals ?? metadata.decimals),
     priceUsd: Number(price.usdPrice), blockId: price.blockId,
     priceCreatedAt: price.createdAt || null,
@@ -113,14 +149,16 @@ export async function getTokenMarket(symbol, mint, apiKey = "") {
     isVerified: metadata.isVerified === true,
     audit: metadata.audit || {}
   };
+  marketCache.set(mint, { value, expiresAt: Date.now() + MARKET_CACHE_TTL_MS });
+  return value;
 }
 
 export async function getTokenRoundTripQuote({
-  symbol, mint, usdcAmount, apiKey = "", slippageBps = 50
+  symbol, mint, usdcAmount, apiKey = "", slippageBps = 50, market: suppliedMarket = null
 }) {
   const amount = Number(usdcAmount);
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("USDC amount must be positive");
-  const market = await getTokenMarket(symbol, mint, apiKey);
+  const market = suppliedMarket || await getTokenMarket(symbol, mint, apiKey);
   const buy = await getJupiterQuote(USDC_MINT, mint, Math.floor(amount * 1e6), apiKey, slippageBps);
   const sell = await getJupiterQuote(mint, USDC_MINT, buy.outAmount, apiKey, slippageBps);
   const returnedUsdc = Number(sell.outAmount) / 1e6;
@@ -144,52 +182,87 @@ export async function getTokenSellQuote({
 /** Read-only analysis. All token metadata, reference prices and executable
  * quotes are retrieved from Jupiter APIs only. */
 export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) {
-  const analyses = await Promise.all(TOKEN_SYMBOLS.map(async symbol => {
-    // SOL is the canonical wrapped-SOL mint; do not allow an environment override.
-    const mint = symbol === "SOL" ? SOL_MINT : process.env[TOKEN_ENV[symbol]]?.trim();
-    if (!validMint(mint)) {
-      return { symbol, eligible: false, reason: `${TOKEN_ENV[symbol] || "SOL_MINT"} is missing or invalid` };
+  if (cachedScan && Date.now() - cachedScanAt < MARKET_CACHE_TTL_MS) {
+    return { ...cachedScan, cacheHit: true };
+  }
+  if (inFlightScan) return inFlightScan;
+
+  inFlightScan = (async () => {
+    const analyses = [];
+    for (const symbol of TOKEN_SYMBOLS) {
+      const mint = symbol === "SOL" ? SOL_MINT : process.env[TOKEN_ENV[symbol]]?.trim();
+      if (!validMint(mint)) {
+        analyses.push({ symbol, eligible: false, reason: (TOKEN_ENV[symbol] || "SOL_MINT") + " is missing or invalid" });
+        continue;
+      }
+      try {
+        // Fundamentals first: do not spend quote requests on assets already
+        // below liquidity, volume, or momentum thresholds.
+        const market = await getTokenMarket(symbol, mint, apiKey);
+        const preliminary = analyzeToken({
+          symbol, mint,
+          market: {
+            liquidityUsd: market.liquidityUsd,
+            volume24hUsd: market.volume24hUsd,
+            momentum1hPct: market.momentum1hPct
+          },
+          quote: { priceImpactPct: 0, roundTripCostPct: 0 }
+        });
+        if (!preliminary.eligible) {
+          analyses.push({ ...preliminary, name: market.name, priceUsd: market.priceUsd, priceChange24hPct: market.priceChange24hPct });
+          continue;
+        }
+        const { buy, sell, returnedUsdc, roundTripCostPct, impactPct } =
+          await getTokenRoundTripQuote({ symbol, mint, usdcAmount: usdcProbe, apiKey, market });
+        const analysis = analyzeToken({
+          symbol, mint,
+          market: {
+            liquidityUsd: market.liquidityUsd,
+            volume24hUsd: market.volume24hUsd,
+            momentum1hPct: market.momentum1hPct
+          },
+          quote: { priceImpactPct: impactPct, roundTripCostPct }
+        });
+        analyses.push({
+          ...analysis,
+          name: market.name,
+          priceUsd: market.priceUsd,
+          priceChange24hPct: market.priceChange24hPct,
+          priceBlockId: market.blockId,
+          priceCreatedAt: market.priceCreatedAt,
+          momentum1hPct: market.momentum1hPct,
+          holderCount: market.holderCount,
+          organicScore: market.organicScore,
+          audit: market.audit,
+          roundTripReturnUsdc: returnedUsdc,
+          tokenDecimals: market.decimals,
+          buyProvider: buy.provider,
+          sellProvider: sell.provider
+        });
+      } catch (error) {
+        analyses.push({ symbol, mint, eligible: false, reason: error.message });
+        if (/rate limited \(429\)|rate-limit cooldown/i.test(error.message)) {
+          for (const remaining of TOKEN_SYMBOLS.slice(TOKEN_SYMBOLS.indexOf(symbol) + 1)) {
+            const remainingMint = remaining === "SOL" ? SOL_MINT : process.env[TOKEN_ENV[remaining]]?.trim();
+            analyses.push({ symbol: remaining, mint: remainingMint, eligible: false, reason: "Jupiter rate-limit cooldown active; scan paused fail-closed" });
+          }
+          break;
+        }
+      }
     }
-    try {
-      const { market, buy, sell, returnedUsdc, roundTripCostPct, impactPct } =
-        await getTokenRoundTripQuote({ symbol, mint, usdcAmount: usdcProbe, apiKey });
-      const analysis = analyzeToken({
-        symbol, mint,
-        market: {
-          liquidityUsd: market.liquidityUsd,
-          volume24hUsd: market.volume24hUsd,
-          momentum1hPct: market.momentum1hPct
-        },
-        quote: { priceImpactPct: impactPct, roundTripCostPct }
-      });
-      return {
-        ...analysis,
-        name: market.name,
-        priceUsd: market.priceUsd,
-        priceChange24hPct: market.priceChange24hPct,
-        priceBlockId: market.blockId,
-        priceCreatedAt: market.priceCreatedAt,
-        momentum1hPct: market.momentum1hPct,
-        holderCount: market.holderCount,
-        organicScore: market.organicScore,
-        audit: market.audit,
-        roundTripReturnUsdc: returnedUsdc,
-        tokenDecimals: market.decimals,
-        buyProvider: buy.provider,
-        sellProvider: sell.provider
-      };
-    } catch (error) {
-      return { symbol, mint, eligible: false, reason: error.message };
-    }
-  }));
-  return {
-    mode: "read-only-analysis",
-    executionEnabled: false,
-    marketDataProvider: "Jupiter Tokens API V2 + Price API V3",
-    quoteProvider: "Jupiter Swap API",
-    scannedAt: new Date().toISOString(),
-    probeUsdc: usdcProbe,
-    analyses,
-    bestOpportunity: selectBestOpportunity(analyses)
-  };
+    const result = {
+      mode: "read-only-analysis",
+      executionEnabled: false,
+      marketDataProvider: "Jupiter Tokens API V2 + Price API V3",
+      quoteProvider: "Jupiter Swap API",
+      scannedAt: new Date().toISOString(),
+      probeUsdc: usdcProbe,
+      analyses,
+      bestOpportunity: selectBestOpportunity(analyses)
+    };
+    cachedScan = result;
+    cachedScanAt = Date.now();
+    return result;
+  })().finally(() => { inFlightScan = null; });
+  return inFlightScan;
 }
