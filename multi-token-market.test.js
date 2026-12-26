@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getPreferredQuote } from "./multi-token-market.js";
+import { getPreferredQuote, getTokenMarket } from "./multi-token-market.js";
 
 const originalFetch = globalThis.fetch;
 
@@ -38,6 +38,54 @@ test("Raydium is used only when the Jupiter quote fails", async () => {
     assert.equal(quote.outAmount, "9876");
     assert.equal(calls.length, 2);
     assert.match(calls[1], /^https:\/\/transaction-v1\.raydium\.io\/compute\/swap-base-in/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("token decimals are sourced from exact verified Jupiter mint metadata", async () => {
+  const mint = "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R";
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    if (String(url).startsWith("https://api.jup.ag/tokens/v2/search")) {
+      return { ok: true, json: async () => [{ id: mint, symbol: "RAY", decimals: 6, isVerified: true }] };
+    }
+    return {
+      ok: true,
+      json: async () => [{
+        chainId: "solana",
+        baseToken: { address: mint, symbol: "RAY" },
+        priceUsd: "1.25",
+        liquidity: { usd: 100000 },
+        volume: { h24: 200000 },
+        priceChange: { h1: 1.2 },
+        pairAddress: "pair-address"
+      }]
+    };
+  };
+  try {
+    const market = await getTokenMarket("RAY", mint, "test-key");
+    assert.equal(market.decimals, 6);
+    assert.equal(market.priceUsd, 1.25);
+    assert.match(calls[0], /^https:\/\/api\.jup\.ag\/tokens\/v2\/search/);
+    assert.match(calls[1], /^https:\/\/api\.dexscreener\.com\/token-pairs/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("token market rejects a Jupiter mint-symbol mismatch", async () => {
+  const mint = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => [{ id: mint, symbol: "FAKE", decimals: 6, isVerified: true }]
+  });
+  try {
+    await assert.rejects(
+      getTokenMarket("JUP", mint),
+      /did not verify the configured JUP mint/
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
