@@ -53,7 +53,7 @@ export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) 
       }
 
       const returnedUsdc = Number(sell.outAmount) / 1e6;
-      const roundTripCostPct = (1 - returnedUsdc / usdcProbe) * 100;
+      const roundTripCostPct = Math.max(0, (1 - returnedUsdc / usdcProbe) * 100);
       const impactPct = Math.max(
         Math.abs(Number(buy.priceImpactPct || 0) * 100),
         Math.abs(Number(sell.priceImpactPct || 0) * 100)
