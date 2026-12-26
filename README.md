@@ -1,6 +1,6 @@
 # Solana Trading Bot
 
-A single-owner Solana trading dashboard with a multi-token paper engine for RAY, JUP, BONK, ORCA and PUMP. RAY here is only the configured token asset symbol; it does not enable a Raydium DEX integration.
+A single-owner Solana trading dashboard with a Jupiter-only multi-asset paper engine for SOL/USDC, RAY, JUP, BONK, ORCA and PUMP. RAY here is only the configured token asset symbol; it does not enable a Raydium DEX integration.
 
 ## Jupiter-only data and execution
 
@@ -14,12 +14,12 @@ The application uses Jupiter as its only market-data and swap provider. The Sola
 
 ## Multi-token Core
 
-- Five configured token workers analyze independent mint addresses in parallel.
+- Six configured asset workers analyze independent mint addresses in parallel, including the canonical wrapped-SOL mint for the SOL/USDC pair.
 - Tokens are identified by mint address, not ticker alone.
 - A token is excluded if Jupiter does not verify the configured mint, flags it as suspicious, or does not return the required current market data.
-- The engine compares Jupiter USDC-to-token and token-to-USDC quotes for round-trip friction.
+- The engine compares Jupiter USDC-to-asset and asset-to-USDC quotes for round-trip friction, including SOL/USDC.
 - Noxbot Core selects the highest-ranked eligible opportunity.
-- The paper engine uses USDC accounting, dynamic sizing, a reserve, and database-backed position/trade/decision records.
+- The paper engine uses USDC accounting, dynamic sizing, a reserve, and database-backed position/trade/decision records. SOL is handled as wrapped SOL (WSOL) for Jupiter quotes and is unwrapped only by Jupiter swap instructions; the paper engine never broadcasts those instructions.
 - Paper trades are simulated from Jupiter quotes only. They never sign or broadcast a transaction.
 - Historical momentum is a filter, not a forecast or evidence of future profitability.
 
