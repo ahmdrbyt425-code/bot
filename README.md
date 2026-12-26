@@ -1,6 +1,6 @@
 # Solana Trading Bot
 
-A single-owner Solana trading dashboard with a Jupiter-only multi-asset paper engine for SOL/USDC, JUP, BONK, ORCA and PUMP. RAY here is only the configured token asset symbol; it does not enable a Raydium DEX integration.
+A single-owner Solana trading dashboard with a Jupiter-only multi-asset paper engine for SOL/USDC, JUP, BONK, ORCA and PUMP.
 
 ## Jupiter-only data and execution
 
@@ -10,7 +10,7 @@ Every external market-data and swap integration in this application uses Jupiter
 - **Executable buy/sell quotes and swap transactions:** Jupiter Swap API.
 - **No Raydium API, no Raydium fallback, and no third-party market-price fallback.** Jupiter quote requests explicitly exclude Raydium, Raydium CLMM and Raydium CPMM; returned route plans are checked and blocked if any Raydium-labelled venue appears. If Jupiter cannot return a compliant quote, the trade fails closed.
 
-The application uses Jupiter as its only market-data and swap provider. The Solana RPC connection is used only for wallet balance/network support, not as a competing price or swap provider.
+The application uses Jupiter as its sole market-data and quote provider. This build is paper-only: it does not load a wallet private key, connect to a Solana RPC endpoint, build signed transactions, or broadcast swaps.
 
 ## Multi-token Core
 
@@ -19,7 +19,7 @@ The application uses Jupiter as its only market-data and swap provider. The Sola
 - A token is excluded if Jupiter does not verify the configured mint, flags it as suspicious, or does not return the required current market data.
 - The engine compares Jupiter USDC-to-asset and asset-to-USDC quotes for round-trip friction, including SOL/USDC.
 - Noxbot Core selects the highest-ranked eligible opportunity.
-- The paper engine uses USDC accounting, dynamic sizing, a reserve, and database-backed position/trade/decision records. SOL is handled as wrapped SOL (WSOL) for Jupiter quotes and is unwrapped only by Jupiter swap instructions; the paper engine never broadcasts those instructions.
+- The paper engine uses USDC accounting, dynamic sizing, a reserve, and database-backed position/trade/decision records. SOL is handled as wrapped SOL (WSOL) for Jupiter quotes.
 - Paper trades are simulated from Jupiter quotes only. They never sign or broadcast a transaction.
 - Historical momentum is a filter, not a forecast or evidence of future profitability.
 
@@ -28,7 +28,7 @@ The application uses Jupiter as its only market-data and swap provider. The Sola
 - `GET https://api.jup.ag/tokens/v2/search?query={mint}`
 - `GET https://api.jup.ag/price/v3?ids={mints}`
 - `GET https://api.jup.ag/swap/v1/quote?...`
-- `POST https://api.jup.ag/swap/v1/swap`
+- Live swap transaction construction and broadcast are intentionally disabled in this build.
 
 Set `JUPITER_API_KEY` in Render. Never put API keys, private keys or seed phrases in GitHub.
 
