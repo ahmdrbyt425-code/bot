@@ -179,7 +179,7 @@ export async function runPaperTick({ pool, apiKey, scanMarket, quoteRoundTrip, q
       symbol: best.symbol, mint, usdcAmount: amountUsdc, apiKey
     });
     const signalAfterCostsPct = Number(best.momentum1hPct) - Number(roundTrip.roundTripCostPct);
-    if (signalAfterCostsPct < Number(process.env.PAPER_MIN_SIGNAL_AFTER_COSTS_PCT || 0.15)) {
+    if (signalAfterCostsPct < boundedEnv("PAPER_MIN_SIGNAL_AFTER_COSTS_PCT", 0.15, 0.05, 10)) {
       await client.query(
         "UPDATE public.multi_token_engine_state SET last_decision = $2, last_tick_at = now(), updated_at = now() WHERE engine_id = $1",
         [ENGINE_ID, `Skipped ${best.symbol}: sized quote costs erase the historical momentum filter`]
