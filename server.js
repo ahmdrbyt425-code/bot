@@ -4,10 +4,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  Keypair
-} from "@solana/web3.js";
-import bs58 from "bs58";
 import { estimateRoundTripCostSol, isEntryOpportunity, netProfitSol, shouldClosePosition } from "./strategy.js";
 import { scanMultiTokenMarket, getTokenRoundTripQuote, getTokenSellQuote } from "./multi-token-market.js";
 import { pool, checkMultiTokenSchema } from "./db.js";
@@ -111,19 +107,6 @@ function loginRateLimit(req, res, next) {
   loginAttempts.set(key, current);
   if (current.count > 8) return res.status(429).json({ error: "Too many login attempts. Try again in 15 minutes." });
   return next();
-}
-
-function loadKeypair() {
-  const raw = process.env.SOLANA_PRIVATE_KEY || process.env.PRIVATE_KEY || "";
-  if (!raw) return null;
-  try {
-    let secret;
-    if (raw.trim().startsWith("[")) secret = Uint8Array.from(JSON.parse(raw));
-    else secret = bs58.decode(raw.trim());
-    return Keypair.fromSecretKey(secret);
-  } catch {
-    return null;
-  }
 }
 
 async function getQuote(inputMint, outputMint, amountUi) {
@@ -241,11 +224,11 @@ app.post("/api/logout", auth, (req, res) => {
 });
 
 app.get("/api/status", auth, (_req, res) => {
-  const keypair = loadKeypair();
   res.json({
     ...state,
-    liveReady: Boolean(keypair && jupiterKey),
-    wallet: keypair ? keypair.publicKey.toBase58() : null,
+    liveReady: false,
+    liveExecutionEnabled: false,
+    wallet: null,
     sessionLimitReached: state.sessionTrades >= state.sessionLimit
   });
 });
