@@ -7,7 +7,7 @@ A single-owner Solana trading dashboard with a Jupiter-only multi-asset paper en
 Every external market-data and swap integration in this application uses Jupiter:
 - **Token identity, verification, audit flags, organic score, holders, liquidity and trading statistics:** Jupiter Tokens API V2.
 - **Reference USD prices, price-change percentage and price block ID:** Jupiter Price API V3.
-- **Executable buy/sell quotes and swap transactions:** Jupiter Swap API.
+- **Executable buy/sell quotes:** Jupiter Swap API; signed swap construction and broadcast are disabled in this build.
 - **No Raydium API, no Raydium fallback, and no third-party market-price fallback.** Jupiter quote requests explicitly exclude Raydium, Raydium CLMM and Raydium CPMM; returned route plans are checked and blocked if any Raydium-labelled venue appears. If Jupiter cannot return a compliant quote, the trade fails closed.
 
 The application uses Jupiter as its sole market-data and quote provider. This build is paper-only: it does not load a wallet private key, connect to a Solana RPC endpoint, build signed transactions, or broadcast swaps.
