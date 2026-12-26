@@ -90,3 +90,30 @@ test("token market rejects a Jupiter mint-symbol mismatch", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("token sell quote accepts an integer raw token amount", async () => {
+  const mint = "So11111111111111111111111111111111111111112";
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return { ok: true, json: async () => ({ outAmount: "1000000", priceImpactPct: "0.001" }) };
+  };
+  try {
+    const { getTokenSellQuote } = await import("./multi-token-market.js");
+    const quote = await getTokenSellQuote({ mint, rawTokenAmount: "123456789" });
+    assert.equal(quote.provider, "jupiter");
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /amount=123456789/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("token sell quote rejects non-integer raw token amounts", async () => {
+  const { getTokenSellQuote } = await import("./multi-token-market.js");
+  await assert.rejects(getTokenSellQuote({
+    mint: "So11111111111111111111111111111111111111112",
+    rawTokenAmount: "12.5"
+  }), /Invalid token amount/);
+});
