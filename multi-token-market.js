@@ -60,9 +60,14 @@ async function getJupiterTokenMetadata(symbol, mint, apiKey = "") {
 export async function getJupiterQuote(inputMint, outputMint, amount, apiKey = "", slippageBps = 50) {
   const params = new URLSearchParams({
     inputMint, outputMint, amount: String(amount),
-    slippageBps: String(slippageBps), restrictIntermediateTokens: "true"
+    slippageBps: String(slippageBps), restrictIntermediateTokens: "true",
+    excludeDexes: "Raydium,Raydium CLMM,Raydium CPMM"
   });
   const quote = await readJupiterJson(`${API_ROOT}/swap/v1/quote?${params}`, apiKey);
+  const routeLabels = (quote.routePlan || []).map(step => String(step.swapInfo?.label || ""));
+  if (routeLabels.some(label => /^raydium/i.test(label))) {
+    throw new Error("Jupiter selected a Raydium liquidity route; trade blocked by policy");
+  }
   if (quote.inputMint !== inputMint || quote.outputMint !== outputMint ||
       String(quote.inAmount) !== String(amount) ||
       !/^\\d+$/.test(String(quote.outAmount || "")) || BigInt(quote.outAmount) <= 0n) {
