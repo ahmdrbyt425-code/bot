@@ -1,6 +1,6 @@
 # Solana Trading Bot
 
-A single-owner Solana trading dashboard with a multi-token paper engine for RAY, JUP, BONK, ORCA and PUMP.
+A single-owner Solana trading dashboard with a multi-token paper engine for RAY, JUP, BONK, ORCA and PUMP. RAY here is only the configured token asset symbol; it does not enable a Raydium DEX integration.
 
 ## Jupiter-only data and execution
 
