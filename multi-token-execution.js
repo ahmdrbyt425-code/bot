@@ -208,16 +208,13 @@ export async function executeMultiTokenSwap({
   const signatures = [];
   for (const encoded of encodedTransactions) {
     const bytes = Buffer.from(encoded, "base64");
-    let signature;
+    let signedBytes;
     try {
       const tx = VersionedTransaction.deserialize(bytes);
       const payer = tx.message.staticAccountKeys[0]?.toBase58();
       if (payer !== keypair.publicKey.toBase58()) throw new Error("Unexpected transaction fee payer");
       tx.sign([keypair]);
-      signature = await connection.sendRawTransaction(tx.serialize(), {
-        skipPreflight: false,
-        maxRetries: 2
-      });
+      signedBytes = tx.serialize();
     } catch (error) {
       if (error.message === "Unexpected transaction fee payer") throw error;
       const tx = Transaction.from(bytes);
@@ -225,11 +222,12 @@ export async function executeMultiTokenSwap({
         throw new Error("Unexpected legacy transaction fee payer");
       }
       tx.sign(keypair);
-      signature = await connection.sendRawTransaction(tx.serialize(), {
-        skipPreflight: false,
-        maxRetries: 2
-      });
+      signedBytes = tx.serialize();
     }
+    const signature = await connection.sendRawTransaction(signedBytes, {
+      skipPreflight: false,
+      maxRetries: 2
+    });
     const confirmation = await connection.confirmTransaction(signature, "confirmed");
     if (confirmation.value?.err) throw new Error(`Swap transaction failed: ${JSON.stringify(confirmation.value.err)}`);
     signatures.push(signature);
