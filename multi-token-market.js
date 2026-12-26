@@ -1,6 +1,7 @@
 import { TOKEN_SYMBOLS, analyzeToken, selectBestOpportunity } from "./multi-token.js";
 
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const SOL_MINT = "So11111111111111111111111111111111111111112";
 const TOKEN_ENV = {
   RAY: "RAY_MINT",
   JUP: "JUP_MINT",
@@ -145,9 +146,10 @@ export async function getTokenSellQuote({
  * quotes are retrieved from Jupiter APIs only. */
 export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) {
   const analyses = await Promise.all(TOKEN_SYMBOLS.map(async symbol => {
-    const mint = process.env[TOKEN_ENV[symbol]]?.trim();
+    // SOL is the canonical wrapped-SOL mint; do not allow an environment override.
+    const mint = symbol === "SOL" ? SOL_MINT : process.env[TOKEN_ENV[symbol]]?.trim();
     if (!validMint(mint)) {
-      return { symbol, eligible: false, reason: `${TOKEN_ENV[symbol]} is missing or invalid` };
+      return { symbol, eligible: false, reason: `${TOKEN_ENV[symbol] || "SOL_MINT"} is missing or invalid` };
     }
     try {
       const { market, buy, sell, returnedUsdc, roundTripCostPct, impactPct } =
