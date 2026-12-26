@@ -8,6 +8,8 @@ const TOKEN_ENV = {
   ORCA: "ORCA_MINT",
   PUMP: "PUMP_MINT"
 };
+const tokenMetadataCache = new Map();
+const TOKEN_METADATA_TTL_MS = 60 * 60 * 1000;
 
 async function readJson(url, headers = {}) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
@@ -17,6 +19,30 @@ async function readJson(url, headers = {}) {
 
 function validMint(mint) {
   return typeof mint === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint);
+}
+
+async function getVerifiedTokenMetadata(symbol, mint, apiKey = "") {
+  const cached = tokenMetadataCache.get(mint);
+  if (cached && cached.expiresAt > Date.now()) {
+    if (cached.symbol !== symbol) throw new Error("Jupiter token metadata symbol mismatch");
+    return cached;
+  }
+  const headers = apiKey ? { "x-api-key": apiKey } : {};
+  const results = await readJson(
+    `https://api.jup.ag/tokens/v2/search?query=${encodeURIComponent(mint)}`,
+    headers
+  );
+  const token = Array.isArray(results) ? results.find(item => item.id === mint) : null;
+  if (!token || String(token.symbol || "").toUpperCase() !== symbol || token.isVerified !== true) {
+    throw new Error(`Jupiter did not verify the configured ${symbol} mint`);
+  }
+  const decimals = Number(token.decimals);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+    throw new Error(`Jupiter returned invalid decimals for ${symbol}`);
+  }
+  const metadata = { symbol, mint, decimals, expiresAt: Date.now() + TOKEN_METADATA_TTL_MS };
+  tokenMetadataCache.set(mint, metadata);
+  return metadata;
 }
 
 export async function getJupiterQuote(inputMint, outputMint, amount, apiKey = "", slippageBps = 50) {
@@ -61,8 +87,9 @@ export async function getPreferredQuote(inputMint, outputMint, amount, apiKey = 
   }
 }
 
-export async function getTokenMarket(symbol, mint) {
+export async function getTokenMarket(symbol, mint, apiKey = "") {
   if (!TOKEN_SYMBOLS.includes(symbol) || !validMint(mint)) throw new Error("Unsupported token or invalid mint address");
+  const metadata = await getVerifiedTokenMetadata(symbol, mint, apiKey);
   const pairs = await readJson(`https://api.dexscreener.com/token-pairs/v1/solana/${encodeURIComponent(mint)}`);
   const pair = (Array.isArray(pairs) ? pairs : [])
     .filter(item =>
@@ -72,10 +99,8 @@ export async function getTokenMarket(symbol, mint) {
     )
     .sort((a, b) => Number(b.liquidity?.usd || 0) - Number(a.liquidity?.usd || 0))[0];
   if (!pair) throw new Error(`No verified ${symbol} market pair found for configured mint`);
-  const decimals = Number(pair.baseToken?.decimals);
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) throw new Error("Token decimals are missing or invalid");
   return {
-    symbol, mint, decimals, priceUsd: Number(pair.priceUsd),
+    symbol, mint, decimals: metadata.decimals, priceUsd: Number(pair.priceUsd),
     liquidityUsd: Number(pair.liquidity?.usd || 0),
     volume24hUsd: Number(pair.volume?.h24 || 0),
     momentum1hPct: Number(pair.priceChange?.h1 || 0),
@@ -86,7 +111,7 @@ export async function getTokenMarket(symbol, mint) {
 export async function getTokenRoundTripQuote({ symbol, mint, usdcAmount, apiKey = "", slippageBps = 50 }) {
   const amount = Number(usdcAmount);
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("USDC amount must be positive");
-  const market = await getTokenMarket(symbol, mint);
+  const market = await getTokenMarket(symbol, mint, apiKey);
   const buy = await getPreferredQuote(USDC_MINT, mint, Math.floor(amount * 1e6), apiKey, slippageBps);
   const sell = await getPreferredQuote(mint, USDC_MINT, buy.outAmount, apiKey, slippageBps);
   const returnedUsdc = Number(sell.outAmount) / 1e6;
@@ -101,7 +126,7 @@ export async function getTokenRoundTripQuote({ symbol, mint, usdcAmount, apiKey 
 export async function getTokenSellQuote({ mint, rawTokenAmount, apiKey = "", slippageBps = 50 }) {
   if (!validMint(mint)) throw new Error("Invalid token mint");
   const amount = String(rawTokenAmount);
-  if (!/^\d+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
+  if (!/^\\d+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
   return getPreferredQuote(mint, USDC_MINT, amount, apiKey, slippageBps);
 }
 
