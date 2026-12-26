@@ -93,7 +93,8 @@ class FakePool {
 const opportunity = {
   symbol: "RAY",
   mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
-  momentum1hPct: 1.2
+  momentum1hPct: 1.2,
+  eligible: true
 };
 const scanMarket = async () => ({ bestOpportunity: opportunity });
 const quoteRoundTrip = async () => ({
