@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   assertMultiTokenLiveGates,
   assertSafeSwapQuote,
-  assertJupiterRoutePolicy
+  assertJupiterRoutePolicy,
+  executeMultiTokenSwap
 } from "./multi-token-execution.js";
 
 const gatesOpen = {
@@ -70,4 +71,8 @@ test("swap quote rejects empty output and excessive price impact", () => {
   assert.throws(() => assertSafeSwapQuote({ ...base, priceImpactPct: "0.02" }, {
     inputMint: "USDC_MINT", outputMint: "TOKEN_MINT", inputAmount: "1000000", maxPriceImpactPct: 0.5
   }), /Price impact/);
+});
+
+test("swap transaction execution is unavailable in this paper-only build", async () => {
+  await assert.rejects(executeMultiTokenSwap(), /Live execution is disabled in this build/);
 });
