@@ -207,7 +207,7 @@ export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) 
           quote: { priceImpactPct: 0, roundTripCostPct: 0 }
         });
         if (!preliminary.eligible) {
-          analyses.push({ ...preliminary, name: market.name, priceUsd: market.priceUsd, priceChange24hPct: market.priceChange24hPct, priceBlockId: market.blockId, priceCreatedAt: market.priceCreatedAt, tokenDecimals: market.decimals });
+          analyses.push({ ...preliminary, mint, name: market.name, priceUsd: market.priceUsd, priceChange24hPct: market.priceChange24hPct, priceBlockId: market.blockId, priceCreatedAt: market.priceCreatedAt, tokenDecimals: market.decimals });
           continue;
         }
         const { buy, sell, returnedUsdc, roundTripCostPct, impactPct } =
