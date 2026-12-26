@@ -14,6 +14,9 @@ import {
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { estimateRoundTripCostSol, isEntryOpportunity, netProfitSol, shouldClosePosition } from "./strategy.js";
+import { scanMultiTokenMarket, getTokenRoundTripQuote, getTokenSellQuote } from "./multi-token-market.js";
+import { pool, checkMultiTokenSchema } from "./db.js";
+import { getPaperStatus, startPaperEngine, stopPaperEngine, runPaperTick } from "./multi-token-paper.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -25,6 +28,7 @@ const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 
 const adminPass = process.env.ADMIN_PASS || "";
+const liveGateOpen = () => process.env.LIVE_TRADING_ENABLED === "true" && process.env.LIVE_TRADING_RELEASE_APPROVED === "true";
 const jupiterKey = process.env.JUPITER_API_KEY || "";
 const rpcUrl = process.env.SOLANA_RPC_URL || clusterApiUrl("mainnet-beta");
 const connection = new Connection(rpcUrl, "confirmed");
@@ -76,6 +80,9 @@ function writeState() {
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
 }
 let state = readState();
+// A process restart always requires an explicit live unlock after both deployment gates pass.
+state.liveUnlocked = false;
+state.running = false;
 
 const sessions = new Map();
 function safeEqual(a, b) {
@@ -263,7 +270,7 @@ async function executeJupiterSwap(inputMint, outputMint, amountUi) {
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, mode: state.mode, paper: state.mode === "paper" });
+  res.json({ ok: true, mode: state.mode, paper: state.mode === "paper", multiTokenPaperReady: multiTokenDbStatus.ready, multiTokenPaperReason: multiTokenDbStatus.reason });
 });
 
 app.post("/api/login", (req, res) => {
@@ -293,7 +300,7 @@ app.get("/api/status", auth, (_req, res) => {
 
 app.post("/api/settings", auth, (req, res) => {
   const b = req.body || {};
-  if (b.mode === "live" && !state.liveUnlocked) {
+  if (b.mode === "live" && (!liveGateOpen() || !state.liveUnlocked)) {
     return res.status(403).json({ error: "Live mode requires liveUnlocked=true via the unlock action" });
   }
   const allowed = ["amountUi", "slippageBps", "maxDailyLossPct", "stopLossPct", "maxPositionPct", "maxGasSol", "sessionLimit", "autoConvertToUsdc", "allowEntries", "mode"];
@@ -313,6 +320,7 @@ app.post("/api/settings", auth, (req, res) => {
 });
 
 app.post("/api/live/unlock", auth, (req, res) => {
+  if (!liveGateOpen()) return res.status(423).json({ error: "Live trading is locked by deployment safety gates" });
   if (String(req.body.confirmation || "").toUpperCase() !== "ENABLE LIVE TRADING") {
     return res.status(400).json({ error: 'Type "ENABLE LIVE TRADING" to continue' });
   }
@@ -337,7 +345,7 @@ app.post("/api/quote", auth, async (req, res) => {
 });
 
 app.post("/api/start", auth, (_req, res) => {
-  if (state.mode === "live" && !state.liveUnlocked) {
+  if (state.mode === "live" && (!liveGateOpen() || !state.liveUnlocked)) {
     return res.status(403).json({ error: "Live mode is locked" });
   }
   if (state.sessionTrades >= state.sessionLimit) {
@@ -448,7 +456,7 @@ app.post("/api/paper/trade", auth, (req, res) => {
 });
 
 app.post("/api/live/swap", auth, async (req, res) => {
-  if (state.mode !== "live" || !state.liveUnlocked) {
+  if (!liveGateOpen() || state.mode !== "live" || !state.liveUnlocked) {
     return res.status(403).json({ error: "Live trading is not unlocked" });
   }
   if (!state.running) return res.status(400).json({ error: "Trading session is stopped" });
@@ -525,7 +533,7 @@ app.post("/api/convert-usdc", auth, async (req, res) => {
     writeState();
     return res.json({ ok: true, mode: "paper", note: "Paper session ended; no real funds moved." });
   }
-  if (!state.liveUnlocked) return res.status(403).json({ error: "Live mode is locked" });
+  if (!liveGateOpen() || !state.liveUnlocked) return res.status(403).json({ error: "Live mode is locked" });
 
   const keypair = loadKeypair();
   if (!keypair) return res.status(400).json({ error: "SOLANA_PRIVATE_KEY is missing" });
@@ -570,6 +578,48 @@ app.post("/api/convert-usdc", auth, async (req, res) => {
     res.json({ ok: true, signature, sessionTradesReset: true });
   } catch (error) {
     res.status(400).json({ error: error.message });
+  }
+});
+
+
+app.get("/api/multi-token/paper/status", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try { res.json(await getPaperStatus(pool)); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/start", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try {
+    const initial = Math.max(10, Math.min(1000000, Number(process.env.PAPER_INITIAL_USDC || 100)));
+    const engine = await startPaperEngine(pool, initial);
+    res.json({ ok: true, engine, executionEnabled: false });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/stop", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try { res.json({ ok: true, engine: await stopPaperEngine(pool) }); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/tick", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try {
+    const result = await runPaperTick({
+      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
+    });
+    res.json({ ok: true, result, executionEnabled: false });
+  } catch (error) { res.status(502).json({ error: error.message, executionEnabled: false }); }
+});
+
+app.get("/api/multi-token/analysis", auth, async (_req, res) => {
+  try {
+    const result = await scanMultiTokenMarket({ apiKey: jupiterKey, usdcProbe: 1 });
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({ error: error.message, executionEnabled: false });
   }
 });
 
@@ -835,7 +885,32 @@ setInterval(async () => {
   }
 }, Number(process.env.TRADING_INTERVAL_MS || 15000));
 
+let multiTokenPaperTickBusy = false;
+setInterval(async () => {
+  if (!pool || !multiTokenDbStatus.ready || multiTokenPaperTickBusy) return;
+  multiTokenPaperTickBusy = true;
+  try {
+    const snapshot = await getPaperStatus(pool);
+    if (!snapshot.state?.running) return;
+    await runPaperTick({
+      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
+    });
+  } catch (error) {
+    console.error("Multi-token paper tick failed:", error.message);
+  } finally {
+    multiTokenPaperTickBusy = false;
+  }
+}, Math.max(5000, Number(process.env.PAPER_ENGINE_INTERVAL_MS || 15000)));
+
 const port = Number(process.env.PORT || 10000);
-app.listen(port, "0.0.0.0", () => {
-  console.log(`Trading bot listening on port ${port}`);
+async function boot() {
+  multiTokenDbStatus = await checkMultiTokenSchema();
+  if (!multiTokenDbStatus.ready) console.warn("Multi-token paper engine unavailable:", multiTokenDbStatus.reason);
+  app.listen(port, "0.0.0.0", () => console.log(`Trading bot listening on port ${port}`));
+}
+let multiTokenDbStatus = { ready: false, reason: "Database check has not run" };
+boot().catch(error => {
+  console.error("Startup failed:", error);
+  process.exit(1);
 });
