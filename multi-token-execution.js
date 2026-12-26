@@ -50,7 +50,7 @@ export function assertSafeSwapQuote(quote, {
   if (String(quote.inAmount) !== String(inputAmount)) {
     throw new Error("Jupiter quote input amount does not match the requested amount");
   }
-  if (!/^\\d+$/.test(String(quote.outAmount)) || BigInt(quote.outAmount) <= 0n) {
+  if (!/^[0-9]+$/.test(String(quote.outAmount)) || BigInt(quote.outAmount) <= 0n) {
     throw new Error("Jupiter quote has an invalid output amount");
   }
   const impact = Number(quote.priceImpactPct || 0);
@@ -126,7 +126,7 @@ export async function executeMultiTokenSwap({
       !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(outputMint)) {
     throw new Error("Invalid swap mint address");
   }
-  if (!/^\\d+$/.test(String(inputAmountRaw)) || BigInt(inputAmountRaw) <= 0n) {
+  if (!/^[0-9]+$/.test(String(inputAmountRaw)) || BigInt(inputAmountRaw) <= 0n) {
     throw new Error("Input amount must be a positive raw integer");
   }
   if (maxInputAmountRaw == null || BigInt(inputAmountRaw) > BigInt(maxInputAmountRaw)) {
