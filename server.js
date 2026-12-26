@@ -292,7 +292,311 @@ app.post("/api/convert-usdc", auth, (_req, res) => {
   return res.status(410).json({ error: "Legacy conversion route retired. No live transactions are enabled." });
 });
 
+async function scanAndPersistJupiterMarket(args = {}) {
+  const result = await scanMultiTokenMarket(args);
+  if (pool && Array.isArray(result.analyses)) {
+    const rows = result.analyses.filter(item =>
+      item.mint &&
+      Number.isFinite(Number(item.priceUsd)) && Number(item.priceUsd) > 0 &&
+      Number.isSafeInteger(Number(item.priceBlockId))
+    );
+    await Promise.all(rows.map(item => pool.query(
+      "INSERT INTO public.jupiter_price_snapshots (mint,price_usd,price_change_24h_pct,block_id) VALUES ($1,$2,$3,$4) ON CONFLICT (mint,block_id) DO NOTHING",
+      [item.mint, Number(item.priceUsd), Number.isFinite(Number(item.priceChange24hPct)) ? Number(item.priceChange24hPct) : null, Number(item.priceBlockId)]
+    )));
+  }
+  return result;
+}
+
 app.get("/api/multi-token/paper/status", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try { res.json(await getPaperStatus(pool)); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/start", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try {
+    const initial = Math.max(10, Math.min(1000000, Number(process.env.PAPER_INITIAL_USDC || 100)));
+    const engine = await startPaperEngine(pool, initial);
+    res.json({ ok: true, engine, executionEnabled: false });
+  } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/stop", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try { res.json({ ok: true, engine: await stopPaperEngine(pool) }); }
+  catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+app.post("/api/multi-token/paper/tick", auth, async (_req, res) => {
+  if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
+  try {
+    const result = await runPaperTick({
+      pool, apiKey: jupiterKey, scanMarket: scanAndPersistJupiterMarket,
+      quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
+    });
+    res.json({ ok: true, result, executionEnabled: false });
+  } catch (error) { res.status(502).json({ error: error.message, executionEnabled: false }); }
+});
+
+app.get("/api/multi-token/analysis", auth, async (_req, res) => {
+  try {
+    const result = await scanAndPersistJupiterMarket({ apiKey: jupiterKey, usdcProbe: 1 });
+    if (pool) await pool.query("INSERT INTO public.multi_token_decisions (selected_symbol,action,decision_payload) VALUES ($1,'manual-scan',$2::jsonb)", [result.bestOpportunity?.symbol || null, JSON.stringify(result)]);
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({ error: error.message, executionEnabled: false });
+  }
+});
+
+app.get("/api/market", auth, async (_req, res) => {
+  try {
+    const market = await fetchLatestMarket();
+    if (!market) throw new Error(state.lastDecision || "Jupiter price unavailable");
+    let prices = [];
+    if (pool) {
+      const history = await pool.query(
+        "SELECT price_usd FROM public.jupiter_price_snapshots WHERE mint = $1 AND observed_at >= now() - interval '24 hours' ORDER BY observed_at ASC",
+        [SOL_MINT]
+      );
+      prices = history.rows.map(row => Number(row.price_usd)).filter(value => Number.isFinite(value) && value > 0);
+    }
+    res.json({
+      solana: {
+        usd: market.priceUsd,
+        usd_24h_change: market.change24hPct,
+        block_id: market.blockId,
+        created_at: market.createdAt
+      },
+      prices,
+      source: "Jupiter Price API V3",
+      chartHistoryAvailable: prices.length > 1,
+      chartHistoryPoints: prices.length
+    });
+  } catch (error) {
+    res.status(502).json({ error: error.message, source: "Jupiter Price API V3 only" });
+  }
+});
+
+app.get("*", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
+
+setInterval(async () => {
+  if (!state.running) return;
+  if (state.sessionTrades >= state.sessionLimit) {
+    state.running = false;
+    state.lastDecision = "Session limit reached; conversion to USDC is required";
+    writeState();
+    return;
+  }
+
+  const market = await fetchLatestMarket();
+  if (!market) return;
+  state.lastMarketCheck = new Date().toISOString();
+  state.lastPriceUsd = market.priceUsd;
+
+  if (!riskAllowed()) return;
+
+  if (state.mode === "paper") {
+    if (!state.position) {
+      const amount = Math.max(
+        0.001,
+        Math.min(Number(state.amountUi), state.paperSol * (state.maxPositionPct / 100))
+      );
+      const opportunity = isEntryOpportunity({
+        change24hPct: market.change24hPct,
+        amountSol: amount,
+        priceUsd: market.priceUsd,
+        lastExitPriceUsd: state.lastExitPriceUsd,
+        networkFeeSol: state.maxGasSol,
+        slippageBps: state.slippageBps
+      });
+      if (!state.allowEntries || !opportunity.enter) {
+        state.lastDecision = opportunity.enter ? "Entries disabled" : "No real entry opportunity after fees and slippage";
+        writeState();
+        return;
+      }
+      state.paperSol = Math.max(0, state.paperSol - amount);
+      state.position = {
+        amount,
+        entryPrice: market.priceUsd,
+        entryTime: new Date().toISOString(),
+        roundTripCost: opportunity.roundTripCost
+      };
+      state.sessionTrades += 1;
+      state.totalTrades += 1;
+      state.lastDecision = "Paper position opened; waiting for positive net profit";
+      state.trades.unshift({
+        id: crypto.randomUUID(),
+        time: new Date().toISOString(),
+        mode: "paper",
+        pair: "SOL-USDC",
+        amount,
+        resultAmount: null,
+        profit: null,
+        changeBps: 0,
+        priceUsd: market.priceUsd,
+        source: market.source
+      });
+    } else {
+      const position = state.position;
+      const changeBps = Math.max(-80, Math.min(80, Math.round(market.change24hPct * 8)));
+      const resultAmount = position.amount * (1 + changeBps / 10000);
+      const netProfit = netProfitSol(resultAmount, position.amount, position.roundTripCost);
+      const close = shouldClosePosition({
+        netProfit,
+        currentPrice: market.priceUsd,
+        entryPrice: position.entryPrice,
+        stopLossPct: state.stopLossPct
+      });
+      if (!close.close) {
+        state.lastDecision = "Paper position held: net profit is not positive and stop loss is clear";
+        writeState();
+        return;
+      }
+      state.paperSol += resultAmount;
+      state.paperUsdc += netProfit * market.priceUsd;
+      state.paperBalance = state.paperUsdc + state.paperSol * market.priceUsd;
+      state.lastExitPriceUsd = market.priceUsd;
+      state.lastDecision = close.reason === "stop-loss"
+        ? "Paper stop-loss closed the position"
+        : "Paper position closed at positive net profit";
+      state.trades.unshift({
+        id: crypto.randomUUID(),
+        time: new Date().toISOString(),
+        mode: "paper",
+        pair: "SOL-USDC",
+        amount: position.amount,
+        resultAmount,
+        profit: netProfit * market.priceUsd,
+        changeBps,
+        priceUsd: market.priceUsd,
+        source: market.source
+      });
+      state.position = null;
+    }
+    state.trades = state.trades.slice(0, 500);
+    if (state.sessionTrades >= state.sessionLimit) {
+      state.running = false;
+      state.lastDecision = "Session limit reached; manually convert to USDC";
+    }
+    writeState();
+    return;
+  }
+
+  if (state.mode === "live" && state.liveUnlocked) {
+    try {
+      if (!state.position) {
+        const amount = Number(state.amountUi);
+        const opportunity = isEntryOpportunity({
+          change24hPct: market.change24hPct,
+          amountSol: amount,
+          priceUsd: market.priceUsd,
+          lastExitPriceUsd: state.lastExitPriceUsd,
+          networkFeeSol: state.maxGasSol,
+          slippageBps: state.slippageBps
+        });
+        if (!state.allowEntries || !opportunity.enter) {
+          state.lastDecision = opportunity.enter ? "Live entries disabled" : "Live entry skipped: fees or slippage exceed expected profit";
+          writeState();
+          return;
+        }
+        const { quote } = await getQuote(SOL_MINT, USDC_MINT, amount);
+        const signature = await executeJupiterSwap(SOL_MINT, USDC_MINT, amount);
+        state.position = {
+          amount,
+          entryUsdc: Number(quote.outAmount) / 1e6,
+          entryPrice: market.priceUsd,
+          entryTime: new Date().toISOString(),
+          roundTripCost: opportunity.roundTripCost
+        };
+        state.sessionTrades += 1;
+        state.totalTrades += 1;
+        state.lastDecision = `Live position opened: ${signature}`;
+        state.trades.unshift({
+          id: crypto.randomUUID(),
+          time: new Date().toISOString(),
+          mode: "live",
+          pair: "SOL-USDC",
+          amount,
+          signature,
+          profit: null
+        });
+      } else {
+        const position = state.position;
+        const { quote } = await getQuote(USDC_MINT, SOL_MINT, position.entryUsdc);
+        const outAmount = Number(quote.outAmount) / 1e9;
+        const netProfit = netProfitSol(outAmount, position.amount, position.roundTripCost);
+        const close = shouldClosePosition({
+          netProfit,
+          currentPrice: market.priceUsd,
+          entryPrice: position.entryPrice,
+          stopLossPct: state.stopLossPct
+        });
+        if (!close.close) {
+          state.lastDecision = "Live position held: net profit is not positive and stop loss is clear";
+          writeState();
+          return;
+        }
+        const signature = await executeJupiterSwap(USDC_MINT, SOL_MINT, position.entryUsdc);
+        state.lastExitPriceUsd = market.priceUsd;
+        state.lastDecision = close.reason === "stop-loss"
+          ? `Live stop-loss closed: ${signature}`
+          : `Live net-profit closed: ${signature}`;
+        state.trades.unshift({
+          id: crypto.randomUUID(),
+          time: new Date().toISOString(),
+          mode: "live",
+          pair: "USDC-SOL",
+          amount: position.entryUsdc,
+          signature,
+          profit: netProfit
+        });
+        state.position = null;
+      }
+      state.trades = state.trades.slice(0, 500);
+      if (state.sessionTrades >= state.sessionLimit) {
+        state.running = false;
+        state.lastDecision = "Session limit reached; manually convert to USDC";
+      }
+      writeState();
+    } catch (error) {
+      state.lastDecision = `Live trade blocked: ${error.message}`;
+      writeState();
+    }
+  }
+}, Number(process.env.TRADING_INTERVAL_MS || 15000));
+
+let multiTokenPaperTickBusy = false;
+setInterval(async () => {
+  if (!pool || !multiTokenDbStatus.ready || multiTokenPaperTickBusy) return;
+  multiTokenPaperTickBusy = true;
+  try {
+    const snapshot = await getPaperStatus(pool);
+    if (!snapshot.state?.running) return;
+    await runPaperTick({
+      pool, apiKey: jupiterKey, scanMarket: scanMultiTokenMarket,
+      quoteRoundTrip: getTokenRoundTripQuote, quoteSell: getTokenSellQuote
+    });
+  } catch (error) {
+    console.error("Multi-token paper tick failed:", error.message);
+  } finally {
+    multiTokenPaperTickBusy = false;
+  }
+}, Math.max(60000, Number(process.env.PAPER_ENGINE_INTERVAL_MS || 60000)));
+
+const port = Number(process.env.PORT || 10000);
+async function boot() {
+  multiTokenDbStatus = await checkMultiTokenSchema();
+  if (!multiTokenDbStatus.ready) console.warn("Multi-token paper engine unavailable:", multiTokenDbStatus.reason);
+  app.listen(port, "0.0.0.0", () => console.log(`Trading bot listening on port ${port}`));
+}
+let multiTokenDbStatus = { ready: false, reason: "Database check has not run" };
+boot().catch(error => {
+  console.error("Startup failed:", error);
+  process.exit(1);
+});
+
   if (!pool || !multiTokenDbStatus.ready) return res.status(503).json({ error: multiTokenDbStatus.reason || "Database is not ready" });
   try { res.json(await getPaperStatus(pool)); }
   catch (error) { res.status(500).json({ error: error.message }); }
