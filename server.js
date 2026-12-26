@@ -5,11 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  Connection,
-  Keypair,
-  Transaction,
-  VersionedTransaction,
-  clusterApiUrl
+  Keypair
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { estimateRoundTripCostSol, isEntryOpportunity, netProfitSol, shouldClosePosition } from "./strategy.js";
@@ -38,8 +34,6 @@ const SOL_MINT = "So11111111111111111111111111111111111111112";
 const adminPass = process.env.ADMIN_PASS || "";
 const liveGateOpen = () => false; // Build-level fail-closed lock: live execution is not enabled in this release.
 const jupiterKey = process.env.JUPITER_API_KEY || "";
-const rpcUrl = process.env.SOLANA_RPC_URL || clusterApiUrl("mainnet-beta");
-const connection = new Connection(rpcUrl, "confirmed");
 
 const dataDir = path.join(__dirname, "data");
 fs.mkdirSync(dataDir, { recursive: true });
@@ -223,57 +217,8 @@ function riskAllowed() {
   return true;
 }
 
-async function executeJupiterSwap(inputMint, outputMint, amountUi) {
-  if (!jupiterKey) throw new Error("JUPITER_API_KEY is missing");
-  const keypair = loadKeypair();
-  if (!keypair) throw new Error("SOLANA_PRIVATE_KEY is missing or invalid");
-  if (inputMint === SOL_MINT) {
-    const lamports = await connection.getBalance(keypair.publicKey);
-    const solBalance = lamports / 1e9;
-    const positionLimit = solBalance * (state.maxPositionPct / 100);
-    if (Number(amountUi) > positionLimit) {
-      throw new Error(`Trade amount exceeds ${state.maxPositionPct}% position limit`);
-    }
-    if (state.maxGasSol > solBalance) {
-      throw new Error("Network fee budget exceeds available SOL");
-    }
-  }
-  const { quote } = await getQuote(inputMint, outputMint, amountUi);
-  if (Number(quote.priceImpactPct || 0) > 1) {
-    throw new Error(`Price impact too high: ${quote.priceImpactPct}%`);
-  }
-  const headers = { "Content-Type": "application/json", "x-api-key": jupiterKey };
-  const response = await fetch("https://api.jup.ag/swap/v1/swap", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      quoteResponse: quote,
-      userPublicKey: keypair.publicKey.toBase58(),
-      wrapAndUnwrapSol: true,
-      dynamicComputeUnitLimit: true,
-      dynamicSlippage: true
-    })
-  });
-  if (!response.ok) throw new Error(`Jupiter swap ${response.status}: ${await response.text()}`);
-  const swap = await response.json();
-  if (!swap.swapTransaction) throw new Error("Jupiter did not return a transaction");
-  const txBytes = Buffer.from(swap.swapTransaction, "base64");
-  let signedBytes;
-  try {
-    const tx = VersionedTransaction.deserialize(txBytes);
-    tx.sign([keypair]);
-    signedBytes = tx.serialize();
-  } catch {
-    const tx = Transaction.from(txBytes);
-    tx.sign(keypair);
-    signedBytes = tx.serialize();
-  }
-  const signature = await connection.sendRawTransaction(signedBytes, {
-    skipPreflight: false,
-    maxRetries: 2
-  });
-  await connection.confirmTransaction(signature, "confirmed");
-  return signature;
+async function executeJupiterSwap() {
+  throw new Error("Live execution is disabled in this build.");
 }
 
 app.get("/api/health", (_req, res) => {
