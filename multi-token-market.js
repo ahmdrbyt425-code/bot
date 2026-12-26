@@ -56,35 +56,9 @@ export async function getJupiterQuote(inputMint, outputMint, amount, apiKey = ""
   return { ...quote, provider: "jupiter" };
 }
 
-export async function getRaydiumQuote(inputMint, outputMint, amount, slippageBps = 50) {
-  const params = new URLSearchParams({
-    inputMint, outputMint, amount: String(amount),
-    slippageBps: String(slippageBps), txVersion: "V0"
-  });
-  const result = await readJson(`https://transaction-v1.raydium.io/compute/swap-base-in?${params}`);
-  if (!result.success || !result.data?.outputAmount || Number(result.data.outputAmount) <= 0) {
-    throw new Error(result.msg || "Raydium returned an empty quote");
-  }
-  return {
-    ...result.data,
-    outAmount: String(result.data.outputAmount),
-    priceImpactPct: String(result.data.priceImpactPct || 0),
-    provider: "raydium",
-    quoteId: result.id
-  };
-}
-
-/** Jupiter is the primary quote provider; Raydium is used only if Jupiter fails. */
+/** All market quotes must come from Jupiter. No alternate DEX quote provider is used. */
 export async function getPreferredQuote(inputMint, outputMint, amount, apiKey = "", slippageBps = 50) {
-  try {
-    return await getJupiterQuote(inputMint, outputMint, amount, apiKey, slippageBps);
-  } catch (jupiterError) {
-    try {
-      return await getRaydiumQuote(inputMint, outputMint, amount, slippageBps);
-    } catch (raydiumError) {
-      throw new Error(`Jupiter quote failed (${jupiterError.message}); Raydium fallback failed (${raydiumError.message})`);
-    }
-  }
+  return getJupiterQuote(inputMint, outputMint, amount, apiKey, slippageBps);
 }
 
 export async function getTokenMarket(symbol, mint, apiKey = "") {
@@ -158,7 +132,7 @@ export async function scanMultiTokenMarket({ apiKey = "", usdcProbe = 1 } = {}) 
   }));
   return {
     mode: "read-only-analysis", executionEnabled: false,
-    primaryQuoteProvider: "Jupiter", fallbackQuoteProvider: "Raydium",
+    primaryQuoteProvider: "Jupiter", fallbackQuoteProvider: null,
     scannedAt: new Date().toISOString(), probeUsdc: usdcProbe,
     analyses, bestOpportunity: selectBestOpportunity(analyses)
   };
