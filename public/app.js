@@ -229,6 +229,7 @@ function setupNoxbotMenu() {
   const button = document.querySelector("#floatingMenuButton");
   const panel = document.querySelector("#floatingMenuPanel");
   const clock = document.querySelector("#noxClock");
+  let manualThemeOverride = false;
   const setMenu = open => {
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
@@ -247,11 +248,12 @@ function setupNoxbotMenu() {
     const now = new Date();
     clock.textContent = now.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
     // Match Noxbot's automatic day/night behavior to the device's local time.
-    document.body.classList.toggle("day-mode", now.getHours() >= 7 && now.getHours() < 19);
+    if (!manualThemeOverride) document.body.classList.toggle("day-mode", now.getHours() >= 7 && now.getHours() < 19);
   };
   updateClockAndTheme();
   setInterval(updateClockAndTheme, 1000);
   document.querySelector("#themeToggle").addEventListener("click", () => {
+    manualThemeOverride = true;
     document.body.classList.toggle("day-mode");
   });
   document.querySelector("#menuLogout").addEventListener("click", () => {
