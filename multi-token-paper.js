@@ -2,6 +2,11 @@ import { allocateDynamicUsdc } from "./multi-token.js";
 
 const ENGINE_ID = "noxbot-core";
 
+function boundedEnv(name, fallback, min, max) {
+  const value = Number(process.env[name] ?? fallback);
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+}
+
 export function paperExitDecision({ investedUsdc, exitUsdc, stopLossPct = 2, minProfitPct = 0.35 }) {
   const invested = Number(investedUsdc);
   const proceeds = Number(exitUsdc);
@@ -109,8 +114,8 @@ export async function runPaperTick({ pool, apiKey, scanMarket, quoteRoundTrip, q
       const decision = paperExitDecision({
         investedUsdc: Number(position.invested_usdc),
         exitUsdc,
-        stopLossPct: Number(process.env.PAPER_STOP_LOSS_PCT || 2),
-        minProfitPct: Number(process.env.PAPER_MIN_PROFIT_PCT || 0.35)
+        stopLossPct: boundedEnv("PAPER_STOP_LOSS_PCT", 2, 0.1, 50),
+        minProfitPct: boundedEnv("PAPER_MIN_PROFIT_PCT", 0.35, 0.05, 20)
       });
       if (!decision.close) {
         await client.query(
@@ -152,12 +157,14 @@ export async function runPaperTick({ pool, apiKey, scanMarket, quoteRoundTrip, q
     }
 
     const cash = Number(state.cash_balance_usdc);
-    const amountUsdc = allocateDynamicUsdc({
+    const rawAllocation = allocateDynamicUsdc({
       availableUsdc: cash,
       reservePct: Number(state.reserve_pct),
       maxPositionPct: Number(state.max_position_pct),
       opportunity: best
     });
+    // USDC has six decimals; round down so the cash ledger never over-allocates.
+    const amountUsdc = Math.floor(rawAllocation * 1e6) / 1e6;
     if (amountUsdc < 1) {
       await client.query(
         "UPDATE public.multi_token_engine_state SET last_decision = 'Available deployable USDC is below the minimum $1 probe size', last_tick_at = now(), updated_at = now() WHERE engine_id = $1",
