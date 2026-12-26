@@ -126,7 +126,7 @@ export async function getTokenRoundTripQuote({ symbol, mint, usdcAmount, apiKey 
 export async function getTokenSellQuote({ mint, rawTokenAmount, apiKey = "", slippageBps = 50 }) {
   if (!validMint(mint)) throw new Error("Invalid token mint");
   const amount = String(rawTokenAmount);
-  if (!/^\\d+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
+  if (!/^\d+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
   return getPreferredQuote(mint, USDC_MINT, amount, apiKey, slippageBps);
 }
 
