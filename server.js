@@ -120,11 +120,16 @@ async function getQuote(inputMint, outputMint, amountUi) {
     outputMint,
     amount,
     slippageBps: String(state.slippageBps),
-    restrictIntermediateTokens: "true"
+    restrictIntermediateTokens: "true",
+    excludeDexes: "Raydium,Raydium CLMM,Raydium CPMM"
   });
   const response = await fetch(`https://api.jup.ag/swap/v1/quote?${params}`, { headers });
   if (!response.ok) throw new Error(`Jupiter quote ${response.status}: ${await response.text()}`);
   const quote = await response.json();
+  const routeLabels = (quote.routePlan || []).map(step => String(step.swapInfo?.label || ""));
+  if (routeLabels.some(label => /^raydium/i.test(label))) {
+    throw new Error("Jupiter selected a Raydium liquidity route; trade blocked by policy");
+  }
   return { quote, decimals, amount };
 }
 
