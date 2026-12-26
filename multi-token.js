@@ -1,4 +1,4 @@
-export const TOKEN_SYMBOLS = ["RAY", "JUP", "BONK", "ORCA", "PUMP"];
+export const TOKEN_SYMBOLS = ["SOL", "RAY", "JUP", "BONK", "ORCA", "PUMP"];
 
 export function analyzeToken({
   symbol, mint, market, quote,
