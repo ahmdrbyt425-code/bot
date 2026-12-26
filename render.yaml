@@ -22,6 +22,8 @@ services:
         value: "100"
       - key: PAPER_ENGINE_INTERVAL_MS
         value: "60000"
+      - key: JUPITER_MIN_REQUEST_GAP_MS
+        value: "1200"
       - key: PAPER_STOP_LOSS_PCT
         value: "2"
       - key: PAPER_MIN_PROFIT_PCT
