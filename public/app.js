@@ -92,5 +92,6 @@ function renderQuickMarkets(rows){
 }
 
 setInterval(()=>{if(token)refreshMarketChart()},30000);
+setInterval(()=>{if(token)refreshPaperEngine()},15000);
 setInterval(()=>{if(token)scanTokens()},60000);
 $("#loginForm").addEventListener("submit",login);$("#logout").addEventListener("click",logout);$("#scanTokens").addEventListener("click",scanTokens);$("#paperStart").addEventListener("click",paperStart);$("#paperStop").addEventListener("click",paperStop);setupNoxbotMenu();if(token)showApp();
