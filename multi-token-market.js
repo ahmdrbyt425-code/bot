@@ -70,7 +70,7 @@ export async function getJupiterQuote(inputMint, outputMint, amount, apiKey = ""
   }
   if (quote.inputMint !== inputMint || quote.outputMint !== outputMint ||
       String(quote.inAmount) !== String(amount) ||
-      !/^\\d+$/.test(String(quote.outAmount || "")) || BigInt(quote.outAmount) <= 0n) {
+      !/^[0-9]+$/.test(String(quote.outAmount || "")) || BigInt(quote.outAmount) <= 0n) {
     throw new Error("Jupiter returned an invalid or mismatched swap quote");
   }
   return { ...quote, provider: "Jupiter" };
@@ -137,7 +137,7 @@ export async function getTokenSellQuote({
 }) {
   if (!validMint(mint)) throw new Error("Invalid token mint");
   const amount = String(rawTokenAmount);
-  if (!/^\\d+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
+  if (!/^[0-9]+$/.test(amount) || BigInt(amount) <= 0n) throw new Error("Invalid token amount");
   return getJupiterQuote(mint, USDC_MINT, amount, apiKey, slippageBps);
 }
 
