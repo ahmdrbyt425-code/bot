@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  assertMultiTokenLiveGates,
+  assertSafeSwapQuote
+} from "./multi-token-execution.js";
+
+const gatesOpen = {
+  LIVE_TRADING_ENABLED: "true",
+  LIVE_TRADING_RELEASE_APPROVED: "true",
+  MULTI_TOKEN_LIVE_ENABLED: "true"
+};
+
+test("multi-token live executor requires all three independent deployment gates", () => {
+  assert.throws(() => assertMultiTokenLiveGates({ ...gatesOpen, MULTI_TOKEN_LIVE_ENABLED: "false" }), /MULTI_TOKEN_LIVE_ENABLED/);
+  assert.throws(() => assertMultiTokenLiveGates({ LIVE_TRADING_ENABLED: "true" }), /LIVE_TRADING_RELEASE_APPROVED/);
+  assert.doesNotThrow(() => assertMultiTokenLiveGates(gatesOpen));
+});
+
+test("swap quote must match exact input and output mints and amount", () => {
+  const quote = {
+    inputMint: "USDC_MINT",
+    outputMint: "TOKEN_MINT",
+    inAmount: "1000000",
+    outAmount: "2500000",
+    priceImpactPct: "0.001"
+  };
+  assert.equal(assertSafeSwapQuote(quote, {
+    inputMint: "USDC_MINT",
+    outputMint: "TOKEN_MINT",
+    inputAmount: "1000000",
+    maxPriceImpactPct: 0.5
+  }), true);
+  assert.throws(() => assertSafeSwapQuote(quote, {
+    inputMint: "WRONG_MINT",
+    outputMint: "TOKEN_MINT",
+    inputAmount: "1000000"
+  }), /mint pair/);
+  assert.throws(() => assertSafeSwapQuote(quote, {
+    inputMint: "USDC_MINT",
+    outputMint: "TOKEN_MINT",
+    inputAmount: "1000001"
+  }), /input amount/);
+});
+
+test("swap quote rejects empty output and excessive price impact", () => {
+  const base = {
+    inputMint: "USDC_MINT",
+    outputMint: "TOKEN_MINT",
+    inAmount: "1000000",
+    outAmount: "2500000",
+    priceImpactPct: "0.001"
+  };
+  assert.throws(() => assertSafeSwapQuote({ ...base, outAmount: "0" }, {
+    inputMint: "USDC_MINT", outputMint: "TOKEN_MINT", inputAmount: "1000000"
+  }), /invalid output/);
+  assert.throws(() => assertSafeSwapQuote({ ...base, priceImpactPct: "0.02" }, {
+    inputMint: "USDC_MINT", outputMint: "TOKEN_MINT", inputAmount: "1000000", maxPriceImpactPct: 0.5
+  }), /Price impact/);
+});
