@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assertMultiTokenLiveGates,
-  assertSafeSwapQuote
+  assertSafeSwapQuote,
+  assertJupiterRoutePolicy
 } from "./multi-token-execution.js";
 
 const gatesOpen = {
@@ -41,6 +42,19 @@ test("swap quote must match exact input and output mints and amount", () => {
     outputMint: "TOKEN_MINT",
     inputAmount: "1000001"
   }), /input amount/);
+});
+
+test("Jupiter route policy blocks Raydium liquidity even when returned by Jupiter", () => {
+  const quote = {
+    routePlan: [
+      { swapInfo: { label: "Orca Whirlpool" } },
+      { swapInfo: { label: "Raydium CLMM" } }
+    ]
+  };
+  assert.throws(() => assertJupiterRoutePolicy(quote), /Raydium liquidity route/);
+  assert.doesNotThrow(() => assertJupiterRoutePolicy({
+    routePlan: [{ swapInfo: { label: "Orca Whirlpool" } }]
+  }));
 });
 
 test("swap quote rejects empty output and excessive price impact", () => {
