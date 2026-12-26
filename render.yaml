@@ -39,8 +39,6 @@ services:
         value: "false"
       - key: LIVE_TRADING_RELEASE_APPROVED
         value: "false"
-      - key: RAY_MINT
-        sync: false
       - key: JUP_MINT
         sync: false
       - key: BONK_MINT
@@ -49,3 +47,8 @@ services:
         sync: false
       - key: PUMP_MINT
         sync: false
+
+      - key: MULTI_TOKEN_LIVE_ENABLED
+        value: "false"
+      - key: MULTI_TOKEN_MIN_SOL_RESERVE
+        value: "0.01"
