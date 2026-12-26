@@ -1,0 +1,30 @@
+name: Multi-token engine checks
+
+on:
+  push:
+    branches:
+      - feature/multi-token-noxbot-core
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Syntax-check server and engine modules
+        run: |
+          node --check server.js
+          node --check db.js
+          node --check multi-token.js
+          node --check multi-token-market.js
+          node --check multi-token-paper.js
+          node --check public/app.js
+          node --check scripts/migrate.js
