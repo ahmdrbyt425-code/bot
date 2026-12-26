@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Solana Trading Control</title>
+  <title>Noxbot | Solana Trading</title>
   <style>
     body { background:#080b12; color:#e9eef8; }
     .card { background:linear-gradient(145deg,#111827,#0c111d); border:1px solid #1f2937; }
@@ -27,6 +27,42 @@
     @media(min-width:1280px){.xl\:col-span-8{grid-column:span 8/span 8}.xl\:col-span-4{grid-column:span 4/span 4}.xl\:grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr));}}
     @media(max-width:1279px){main.grid{grid-template-columns:1fr}}
     @media(min-width:640px){.sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+    /* Noxbot-inspired glass dashboard and central floating menu */
+    :root{color-scheme:dark;--bg:#070b13;--panel:rgba(15,23,42,.78);--line:rgba(148,163,184,.16);--mint:#48f0b5;--muted:#94a3b8}
+    body{margin:0;background:radial-gradient(ellipse at 50% -15%,rgba(16,185,129,.13),transparent 42%),linear-gradient(180deg,#080d17,#060911 70%);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#edf5ff}
+    .card{background:linear-gradient(145deg,rgba(18,29,47,.88),rgba(9,15,27,.9));border:1px solid var(--line);box-shadow:0 16px 48px rgba(0,0,0,.18);backdrop-filter:blur(18px);border-radius:20px}
+    header{position:sticky;top:0;z-index:20;background:rgba(7,11,19,.76);backdrop-filter:blur(18px);border-color:var(--line)!important}
+    header>div:first-child{letter-spacing:.04em;font-size:1.05rem}
+    button{transition:transform .18s ease,border-color .18s ease,background .18s ease}
+    button:hover{transform:translateY(-1px)}
+    input,select{color:#edf5ff!important;background:rgba(5,10,19,.8)!important;border-color:var(--line)!important}
+    .text-green-400{color:var(--mint)!important}
+    .floating-menu-wrap{position:fixed;z-index:60;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none}
+    .floating-menu-panel{width:min( min(92vw,430px),430px);padding:16px;border:1px solid rgba(72,240,181,.22);border-radius:24px;background:rgba(8,15,27,.94);box-shadow:0 22px 80px rgba(0,0,0,.55),0 0 35px rgba(72,240,181,.08);backdrop-filter:blur(24px);pointer-events:auto;transform-origin:bottom center;animation:menuIn .18s ease}
+    .floating-menu-panel[hidden]{display:none}
+    @keyframes menuIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+    .float-main{pointer-events:auto;width:62px;height:62px;border-radius:22px;border:1px solid rgba(72,240,181,.58);background:linear-gradient(145deg,#173c39,#0b1b25);color:#d9fff2;box-shadow:0 8px 35px rgba(0,0,0,.45),0 0 28px rgba(72,240,181,.2);display:grid;place-items:center;font-size:25px}
+    .float-main[aria-expanded="true"]{background:linear-gradient(145deg,#1d6250,#10312f);transform:rotate(45deg)}
+    .float-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+    .float-link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:76px;padding:10px 6px;border:1px solid var(--line);border-radius:15px;background:rgba(255,255,255,.035);color:#e5f2ff;text-decoration:none;font-size:11px;text-align:center}
+    .float-link span:first-child{font-size:20px}
+    .float-link:active{border-color:rgba(72,240,181,.5)}
+    .market-bubbles{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
+    .market-bubble{padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.045);font-size:11px;color:#cbd5e1}
+    .market-bubble strong{color:var(--mint);margin-right:4px}
+    .clock-row{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px}
+    .clock-row strong{font-variant-numeric:tabular-nums;color:#e2fdf4;font-size:15px}
+    main{padding-bottom:120px!important}
+    .card h2{letter-spacing:.01em}
+    @media(max-width:640px){main{padding:12px!important;padding-bottom:112px!important}.card{border-radius:17px}.floating-menu-panel{padding:13px}.float-main{width:58px;height:58px;border-radius:20px}.grid-cols-2{gap:9px}.text-2xl{font-size:1.25rem}}
+    body.day-mode{background:linear-gradient(180deg,#eaf2f7,#dce8ed);color:#142333}
+    body.day-mode header{background:rgba(239,247,250,.86)}
+    body.day-mode .card{background:rgba(255,255,255,.86);color:#142333;border-color:rgba(15,40,60,.12)}
+    body.day-mode .floating-menu-panel{background:rgba(247,252,255,.96);color:#142333}
+    body.day-mode .float-link,body.day-mode .market-bubble{color:#142333;background:rgba(15,40,60,.04)}
+    body.day-mode .clock-row strong{color:#0c5545}
+
   </style>
 </head>
 <body>
@@ -42,7 +78,7 @@
 
   <div id="app" class="hidden min-h-screen">
     <header class="border-b border-gray-800 px-5 py-4 flex items-center justify-between">
-      <div><span class="text-green-400 font-bold">SOL</span> <span class="text-gray-400">Trading Control</span></div>
+      <div><span class="text-green-400 font-bold">NOX</span><span class="text-gray-400">BOT · SOLANA INTELLIGENCE</span></div>
       <div class="flex items-center gap-3">
         <span id="modeBadge" class="rounded-full px-3 py-1 text-xs bg-yellow-500/20 text-yellow-300">PAPER</span>
         <button id="logout" class="text-gray-400 hover:text-white">Logout</button>
@@ -50,7 +86,7 @@
     </header>
 
     <main class="max-w-[1500px] mx-auto p-5 grid grid-cols-1 xl:grid-cols-12 gap-5">
-      <section class="xl:col-span-8 space-y-5">
+      <section id="dashboard" class="xl:col-span-8 space-y-5">
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">SOL / USDC</div><div id="solPrice" class="text-2xl font-bold mt-2">--</div><div id="solChange" class="text-sm mt-1"></div></div>
           <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Session trades</div><div id="sessionTrades" class="text-2xl font-bold mt-2">0 / 20</div></div>
@@ -58,17 +94,17 @@
           <div class="card rounded-xl p-4"><div class="text-gray-400 text-sm">Status</div><div id="runningStatus" class="text-xl font-bold mt-2 text-red-400">Stopped</div></div>
         </div>
 
-        <div class="card rounded-xl p-5">
+        <div id="market" class="card rounded-xl p-5">
           <div class="flex justify-between mb-3"><h2 class="font-bold">Market & Risk</h2><span id="marketState" class="text-xs text-gray-400">Analyzing</span></div>
           <canvas id="chart"></canvas>
         </div>
 
-        <div class="card rounded-xl p-5">
+        <div id="core" class="card rounded-xl p-5">
           <div class="flex items-center justify-between mb-3">
-            <div><h2 class="font-bold">Multi-token market scan</h2><p class="text-xs text-gray-400 mt-1">Jupiter-only quotes · no transactions are sent</p></div>
+            <div><h2 class="font-bold">Noxbot Core · Multi-asset scan</h2><p class="text-xs text-gray-400 mt-1">Jupiter-only quotes · no transactions are sent</p></div>
             <button id="scanTokens" class="text-sm text-green-400">Scan tokens</button>
           </div>
-          <div id="tokenScan" class="text-sm text-gray-400">Run a scan to compare RAY, JUP, BONK, ORCA and PUMP.</div>
+          <div id="tokenScan" class="text-sm text-gray-400">Run a Jupiter-only scan across SOL/USDC, RAY, JUP, BONK, ORCA and PUMP.</div>
           <div class="border-t border-gray-800 mt-4 pt-4">
             <div class="flex items-center justify-between gap-2 mb-3">
               <div><div class="font-semibold">USDC paper engine</div><div id="paperEngineStatus" class="text-xs text-gray-400">Database status not loaded</div></div>
@@ -88,8 +124,8 @@
         </div>
       </section>
 
-      <aside class="xl:col-span-4 space-y-5">
-        <div class="card glow rounded-xl p-5">
+      <aside id="controls" class="xl:col-span-4 space-y-5">
+        <div id="legacy" class="card glow rounded-xl p-5">
           <h2 class="font-bold mb-2">Legacy SOL-only engine</h2><p class="text-xs text-yellow-300 mb-4">This controls the original SOL bot, not the new five-token Noxbot Core paper engine below.</p>
           <label class="text-sm text-gray-400">Mode</label>
           <select id="mode" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mt-1 mb-3">
@@ -109,7 +145,7 @@
           <button id="manualTrade" class="w-full mt-3 rounded-lg border border-green-500/50 text-green-400 py-3">Run one trade</button>
         </div>
 
-        <div class="card rounded-xl p-5">
+        <div id="risk" class="card rounded-xl p-5">
           <h2 class="font-bold mb-3">Risk controls</h2>
           <div class="space-y-3 text-sm">
             <div class="flex justify-between"><span class="text-gray-400">Auto-convert to USDC</span><input id="autoUsdc" type="checkbox" checked></div>
@@ -121,14 +157,14 @@
           <button id="save" class="w-full mt-4 rounded-lg bg-blue-600 py-3 font-bold">Save settings</button>
         </div>
 
-        <div class="card rounded-xl p-5">
+        <div id="settlement" class="card rounded-xl p-5">
           <h2 class="font-bold mb-3">Session settlement</h2>
           <p class="text-xs text-gray-400 mb-3">When the limit is reached, trading stops. Convert the session balance to USDC with one explicit action.</p>
           <input id="convertAmount" type="number" min="0.000001" step="0.000001" placeholder="SOL amount" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mb-3">
           <button id="convert" class="w-full rounded-lg border border-yellow-500 text-yellow-300 py-3">Convert SOL to USDC</button>
         </div>
 
-        <div class="card rounded-xl p-5">
+        <div id="live-access" class="card rounded-xl p-5">
           <h2 class="font-bold mb-3">Live trading unlock</h2>
           <p id="walletInfo" class="text-xs text-gray-400 mb-3">Live wallet not configured</p>
           <input id="unlockText" class="w-full rounded-lg bg-[#090d16] border border-gray-700 px-3 py-2 mb-3" placeholder="ENABLE LIVE TRADING">
@@ -137,6 +173,30 @@
       </aside>
     </main>
   </div>
+
+    <div class="floating-menu-wrap" id="floatingMenuWrap">
+      <section class="floating-menu-panel" id="floatingMenuPanel" hidden aria-label="Noxbot quick menu">
+        <div class="clock-row"><span>NOXBOT CONTROL HUB</span><strong id="noxClock">--:--:--</strong></div>
+        <div class="market-bubbles" aria-label="Tracked markets">
+          <span class="market-bubble"><strong>SOL</strong>/ USDC</span>
+          <span class="market-bubble"><strong>JUP</strong> Jupiter</span>
+          <span class="market-bubble"><strong>BONK</strong> Meme</span>
+          <span class="market-bubble"><strong>RAY</strong> Token</span>
+        </div>
+        <nav class="float-grid">
+          <a class="float-link" href="#dashboard"><span>⌂</span><span>Dashboard</span></a>
+          <a class="float-link" href="#market"><span>◷</span><span>Market</span></a>
+          <a class="float-link" href="#core"><span>✧</span><span>Noxbot Core</span></a>
+          <a class="float-link" href="#legacy"><span>⇄</span><span>SOL Engine</span></a>
+          <a class="float-link" href="#risk"><span>◇</span><span>Risk controls</span></a>
+          <a class="float-link" href="#settlement"><span>⇧</span><span>Settlement</span></a>
+          <a class="float-link" href="#live-access"><span>⌑</span><span>Live access</span></a>
+          <button class="float-link" id="themeToggle" type="button"><span>☼</span><span>Day / Night</span></button>
+          <button class="float-link" id="menuLogout" type="button"><span>↪</span><span>Log out</span></button>
+        </nav>
+      </section>
+      <button class="float-main" id="floatingMenuButton" type="button" aria-expanded="false" aria-controls="floatingMenuPanel" aria-label="Open Noxbot menu">✣</button>
+    </div>
   <script src="/app.js"></script>
 </body>
 </html>
