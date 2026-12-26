@@ -136,6 +136,28 @@ async function loadMarket() {
   }
 }
 
+async function scanTokens() {
+  const target = document.querySelector("#tokenScan");
+  target.textContent = "Fetching DexScreener markets and Jupiter round-trip quotes…";
+  try {
+    const result = await api("/api/multi-token/analysis");
+    target.innerHTML = result.analyses.map(item => {
+      const status = item.eligible ? "Eligible for paper evaluation" : (item.reason || "Not eligible");
+      const detail = item.eligible
+        ? `Net edge: ${Number(item.netEdgePct).toFixed(3)}% · 1h momentum: ${Number(item.momentum1hPct).toFixed(3)}% · impact: ${Number(item.impactPct).toFixed(3)}%`
+        : "";
+      return `<div class="border-t border-gray-800 py-2"><div class="flex justify-between"><strong>${item.symbol}</strong><span class="${item.eligible ? "text-green-400" : "text-gray-400"}">${status}</span></div><div class="text-xs text-gray-400 mt-1">${detail || item.reason || ""}</div></div>`;
+    }).join("");
+    if (result.bestOpportunity) {
+      target.innerHTML += `<p class="text-green-400 mt-3">Top candidate: ${result.bestOpportunity.symbol} · score ${Number(result.bestOpportunity.score).toFixed(3)}</p>`;
+    } else {
+      target.innerHTML += '<p class="text-yellow-300 mt-3">No token currently passes the configured filters.</p>';
+    }
+  } catch (error) {
+    target.textContent = error.message;
+  }
+}
+
 function drawChart(prices) {
   const canvas = document.querySelector("#chart");
   const ctx = canvas.getContext("2d");
@@ -169,5 +191,6 @@ document.querySelector("#manualTrade").addEventListener("click", runTrade);
 document.querySelector("#convert").addEventListener("click", convert);
 document.querySelector("#unlock").addEventListener("click", unlock);
 document.querySelector("#refresh").addEventListener("click", () => { refresh(); loadMarket(); });
+document.querySelector("#scanTokens").addEventListener("click", scanTokens);
 
 if (token) showApp();
