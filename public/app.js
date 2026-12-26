@@ -136,6 +136,8 @@ async function loadMarket() {
   }
 }
 
+function escapeHtml(value) { return String(value ?? '').replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]); }
+
 async function scanTokens() {
   const target = document.querySelector("#tokenScan");
   target.textContent = "Fetching DexScreener markets and Jupiter round-trip quotes…";
@@ -146,7 +148,7 @@ async function scanTokens() {
       const detail = item.eligible
         ? `Net edge: ${Number(item.netEdgePct).toFixed(3)}% · 1h momentum: ${Number(item.momentum1hPct).toFixed(3)}% · impact: ${Number(item.impactPct).toFixed(3)}%`
         : "";
-      return `<div class="border-t border-gray-800 py-2"><div class="flex justify-between"><strong>${item.symbol}</strong><span class="${item.eligible ? "text-green-400" : "text-gray-400"}">${status}</span></div><div class="text-xs text-gray-400 mt-1">${detail || item.reason || ""}</div></div>`;
+      return `<div class="border-t border-gray-800 py-2"><div class="flex justify-between"><strong>${item.symbol}</strong><span class="${item.eligible ? "text-green-400" : "text-gray-400"}">${escapeHtml(status)}</span></div><div class="text-xs text-gray-400 mt-1">${escapeHtml(detail || item.reason || "")}</div></div>`;
     }).join("");
     if (result.bestOpportunity) {
       target.innerHTML += `<p class="text-green-400 mt-3">Top candidate: ${result.bestOpportunity.symbol} · score ${Number(result.bestOpportunity.score).toFixed(3)}</p>`;
